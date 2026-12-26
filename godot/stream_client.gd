@@ -12,6 +12,8 @@ var enabled := true
 var host := "127.0.0.1"
 var port := 8769
 var peer: StreamPeerTCP
+var ws: WebSocketPeer
+var websocket_url := ""
 var buffer := PackedByteArray()
 var status := "disconnected"
 var next_retry := 0.0
@@ -34,6 +36,9 @@ func disconnect_now() -> void:
     if peer != null:
         peer.disconnect_from_host()
     peer = null
+    if ws!=null:
+        ws.close()
+    ws=null
     buffer.clear()
     status = "disconnected"
     next_retry = clock_now() + 2.0
@@ -46,8 +51,41 @@ func configure(new_host: String, new_port: int) -> void:
     disconnect_now()
     host=new_host
     port=new_port
+    websocket_url=""
     enabled=true
     next_retry=0.0
+
+func configure_websocket(url: String) -> void:
+    disconnect_now()
+    websocket_url=url
+    enabled=true
+    next_retry=0.0
+
+func update_websocket() -> void:
+    var now:=clock_now()
+    if ws==null:
+        if now<next_retry:
+            return
+        ws=WebSocketPeer.new()
+        ws.inbound_buffer_size=262144
+        if ws.connect_to_url(websocket_url)!=OK:
+            disconnect_now()
+            return
+        status="connecting"
+        connect_started=now
+    ws.poll()
+    match ws.get_ready_state():
+        WebSocketPeer.STATE_CONNECTING:
+            if now-connect_started>8.0:
+                disconnect_now()
+        WebSocketPeer.STATE_OPEN:
+            status="connected"
+            for i in range(mini(ws.get_available_packet_count(),32)):
+                if not ingest(ws.get_packet()):
+                    disconnect_now()
+                    return
+        _:
+            disconnect_now()
 
 func stop() -> void:
     enabled=false
@@ -56,6 +94,9 @@ func stop() -> void:
 
 func update() -> void:
     if not enabled:
+        return
+    if websocket_url!="":
+        update_websocket()
         return
     var now := clock_now()
     if peer == null:

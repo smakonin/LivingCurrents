@@ -14,3 +14,7 @@ Reproduction: `./tests/run_smoke.sh`, then run `./start-ampds.command` or `./sta
 - Native connection panel manually tested: Disconnect cleared populations and stopped fresh data; Connect/reconnect restarted the AMPds2 replay; Artwork dropdown selected Spiral.
 - Protocol selftest: fragmented/coalesced, duplicate sequence, wrong unit, explicit zero, missing utility, imputed rate, stale timeout, matching aggregate and invalid ratios.
 - 25-sample continuous replay per source (AMPds2 at 60×, R1Hz native 1 Hz), cycling all four canvases: 25 accepted per run, zero rejected, spans 1,440,000 ms and 24,000 ms respectively.
+
+- Native transport-independent Godot Web export compiled and ran in the actual browser via localhost bridge. AMPds2 frames rendered, converted through raw TCP to WebSocket; switching the URL preset to R1Hz displayed one-second replay and zero water/gas populations. R1Hz Spiral rendered its 19 electrical histories.
+- Fullscreen button enlarged the artwork to the display, F restored browser view. The same configuration box accepts custom TCP URLs via a local explicit allowlist and direct WebSockets.
+- Gateway tests verified a correct same-origin upgrade and payload, 403 for a nonlocal browser origin, and 403 for an unapproved TCP destination. No external service or raw household data is published.

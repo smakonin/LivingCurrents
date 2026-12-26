@@ -38,10 +38,19 @@ func reset_mode(value: bool) -> void:
     if inverse == value:
         return
     inverse = value
+    clear_artwork()
+
+func clear_artwork() -> void:
     agents.clear(); sparks.clear()
     counts_now = [0,0,0]
     velocity.fill(Vector2.ZERO)
+    velocity_next.fill(Vector2.ZERO)
     dye.fill(Vector3.ZERO)
+    dye_next.fill(Vector3.ZERO)
+    if pixels!=null:
+        pixels.fill(Color.BLACK)
+        texture.update(pixels)
+    queue_redraw()
 
 func set_counts(target: Array[int]) -> void:
     counts_now = target.duplicate()

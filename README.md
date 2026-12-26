@@ -20,3 +20,7 @@ A producer must supply the historical statistics for the selected mode; the disp
 Original code/license and attribution are retained in OG. See [original source notes](docs/ORIGINAL.md) and [citation](docs/please_cite.bib). No original repository has been modified. Local legacy checkouts and datasets are excluded from Git; original source, licences, and citations can also be retrieved from the pinned URLs in docs/ORIGINAL.md.
 
 Verification: run `./tests/run_smoke.sh` with the two published datasets in their default local directories. See [milestone verification](docs/VERIFICATION.md).
+
+
+## Browser viewer
+Run `./start-web.command` to start both local replay sources, then open http://127.0.0.1:8779/. The same Godot artworks have a clickable configuration panel and fullscreen button. Choose AMPds2 or R1Hz from the local preset dropdown (then Connect), or type a stream URL such as `tcp://127.0.0.1:8769`. The localhost gateway converts the authorized TCP stream into WebSocket messages. To connect a different TCP producer, start the gateway with its explicit allowlist: `python3 scripts/web_bridge.py --allow tcp://meter-host:8769`. You can also type a direct WebSocket URL; HTTPS origins require secure `wss://`. The gateway binds loopback only and accepts only the matching local browser origin and allowlisted endpoints. GitHub Pages by itself cannot proxy TCP.

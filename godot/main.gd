@@ -19,10 +19,14 @@ var verify_electrical := false
 var soak_samples := 0
 var soak_first := -1
 var soak_last := -1
+var previous_source := ""
 var connection_panel: PanelContainer
-var host_field: LineEdit
-var port_field: SpinBox
+var url_field: LineEdit
+var endpoint_url := "tcp://127.0.0.1:8769"
+var web_origin := ""
 var mode_field: OptionButton
+var source_field: OptionButton
+var toolbar: HBoxContainer
 var status_field: Label
 var panel_error: Label
 var capture_dir := ""
@@ -49,6 +53,10 @@ func _ready() -> void:
             soak_samples=int(args[i+1])
         elif args[i]=="--capture-dir":
             capture_dir=args[i+1]
+    endpoint_url="tcp://%s:%d" % [client.host,client.port]
+    if OS.has_feature("web"):
+        web_origin=str(JavaScriptBridge.eval("window.location.origin"))
+        client.stop()
     canvas = Fluid.new()
     add_child(canvas)
     eco = Eco.new()
@@ -65,6 +73,10 @@ func _ready() -> void:
     overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
     layer.add_child(overlay)
     make_connection_panel(layer)
+    make_toolbar(layer)
+    if OS.has_feature("web"):
+        connection_panel.show()
+        apply_connection()
     client.received.connect(on_frame)
     began = Time.get_ticks_msec()*0.001
 
@@ -93,6 +105,7 @@ func _process(_delta:float) -> void:
         if not flagged.is_empty():
             quality_note=" · "+", ".join(flagged)
     overlay.visible = show_overlay
+    if toolbar!=null: toolbar.visible=show_overlay or connection_panel.visible
     var stamp := ""
     if client.fresh():
         stamp = "  " + Time.get_datetime_string_from_unix_time(client.last_ts/1000) + "Z"
@@ -109,7 +122,7 @@ func _process(_delta:float) -> void:
     if not show_overlay and (not client.fresh() or client.last_frame.get("kind") in ["synthetic","replay"]):
         overlay.visible = true
         overlay.text = marker + quality_note
-    status_field.text = "%s:%d · %s\n%s%s" % [client.host,client.port,client.status,marker,stamp]
+    status_field.text = "%s · %s\n%s%s" % [endpoint_url,client.status,marker,stamp]
     if soak_samples>0:
         if client.accepted>=soak_samples:
             var span: int=int(client.last_ts)-soak_first
@@ -185,7 +198,7 @@ func _unhandled_key_input(event:InputEvent) -> void:
         KEY_H:
             show_overlay=not show_overlay
         KEY_F:
-            get_window().mode=Window.MODE_WINDOWED if get_window().mode==Window.MODE_FULLSCREEN else Window.MODE_FULLSCREEN
+            toggle_fullscreen()
         KEY_ESCAPE:
             if connection_panel.visible:
                 connection_panel.hide()
@@ -235,6 +248,12 @@ func capture_modes() -> void:
 
 
 func on_frame(f: Dictionary) -> void:
+    if previous_source!="" and (previous_source!=f.source or int(f.seq)==0):
+        canvas.clear_artwork()
+        eco.clear_selection()
+        eco.set_frame({})
+        eco_frame_accepted=-1
+    previous_source=f.source
     if soak_first<0:
         soak_first=int(f.ts_ms)
     soak_last=int(f.ts_ms)
@@ -242,7 +261,7 @@ func on_frame(f: Dictionary) -> void:
 func make_connection_panel(layer:CanvasLayer) -> void:
     connection_panel=PanelContainer.new()
     connection_panel.custom_minimum_size=Vector2(430,0)
-    connection_panel.position=Vector2(30,160)
+    connection_panel.position=Vector2(30,140)
     var style:=StyleBoxFlat.new()
     style.bg_color=Color("#101c25")
     style.border_color=Color("#537581")
@@ -261,24 +280,30 @@ func make_connection_panel(layer:CanvasLayer) -> void:
     title.add_theme_font_size_override("font_size",24)
     column.add_child(title)
     var explainer:=Label.new()
-    explainer.text="Connect to a Living Currents v0.1 TCP producer.\nFor local replay, start AMPds2 or R1Hz separately."
+    explainer.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+    explainer.text="Type a TCP stream URL. The local web bridge connects to an approved TCP source. A WebSocket URL can also be used." if OS.has_feature("web") else "Connect to a Living Currents v0.1 TCP or WebSocket producer."
     column.add_child(explainer)
-    var host_label:=Label.new()
-    host_label.text="TCP host"
-    column.add_child(host_label)
-    host_field=LineEdit.new()
-    host_field.text=client.host
-    host_field.placeholder_text="127.0.0.1"
-    host_field.max_length=253
-    column.add_child(host_field)
-    var port_label:=Label.new()
-    port_label.text="TCP port"
-    column.add_child(port_label)
-    port_field=SpinBox.new()
-    port_field.min_value=1
-    port_field.max_value=65535
-    port_field.value=client.port
-    column.add_child(port_field)
+    if OS.has_feature("web") and (web_origin.begins_with("http://127.0.0.1:") or web_origin.begins_with("http://localhost:")):
+        var preset_label:=Label.new()
+        preset_label.text="Local replay preset"
+        column.add_child(preset_label)
+        source_field=OptionButton.new()
+        source_field.add_item("AMPds2 · minute readings")
+        source_field.add_item("R1Hz · second readings")
+        source_field.add_item("Custom stream")
+        source_field.item_selected.connect(func(i:int):
+            if i==0: url_field.text="tcp://127.0.0.1:8769"
+            elif i==1: url_field.text="tcp://127.0.0.1:8770"
+        )
+        column.add_child(source_field)
+    var endpoint_label:=Label.new()
+    endpoint_label.text="Stream URL"
+    column.add_child(endpoint_label)
+    url_field=LineEdit.new()
+    url_field.text=endpoint_url
+    url_field.placeholder_text="tcp://127.0.0.1:8769"
+    url_field.max_length=1024
+    column.add_child(url_field)
     var row:=HBoxContainer.new()
     row.add_theme_constant_override("separation",8)
     column.add_child(row)
@@ -316,17 +341,78 @@ func make_connection_panel(layer:CanvasLayer) -> void:
 func toggle_connection_panel() -> void:
     connection_panel.visible=not connection_panel.visible
     if connection_panel.visible:
-        host_field.text=client.host
-        port_field.value=client.port
-        host_field.grab_focus()
+        url_field.text=endpoint_url
+        if source_field!=null:
+            source_field.select(0 if endpoint_url=="tcp://127.0.0.1:8769" else (1 if endpoint_url=="tcp://127.0.0.1:8770" else 2))
+        url_field.grab_focus()
 
 func apply_connection() -> void:
-    var h:=host_field.text.strip_edges()
-    if h.is_empty() or h.contains("/") or h.contains(" "):
-        panel_error.text="Enter a hostname or IP address, not a URL."
+    var url:=url_field.text.strip_edges()
+    if url.begins_with("ws://") or url.begins_with("wss://"):
+        if OS.has_feature("web") and web_origin.begins_with("https://") and url.begins_with("ws://"):
+            panel_error.text="HTTPS pages require a secure wss:// stream."
+            return
+        endpoint_url=url
+        panel_error.text=""
+        client.configure_websocket(url)
+        clear_source_artwork()
         return
+    if not url.begins_with("tcp://"):
+        panel_error.text="Enter tcp://hostname:port or a ws:// / wss:// URL."
+        return
+    var authority:=url.substr(6)
+    var separator:=authority.rfind(":")
+    if separator<=0 or authority.contains("/") or authority.contains(" ") or authority.contains("@"):
+        panel_error.text="TCP requires a host and port (no path or credentials)."
+        return
+    var hostname:=authority.substr(0,separator)
+    var port_text:=authority.substr(separator+1)
+    if not port_text.is_valid_int() or int(port_text)<1 or int(port_text)>65535:
+        panel_error.text="Port must be in 1–65535."
+        return
+    if hostname.begins_with("[") and hostname.ends_with("]"):
+        hostname=hostname.substr(1,hostname.length()-2)
+    elif hostname.contains(":"):
+        panel_error.text="IPv6 hosts must be enclosed in brackets."
+        return
+    if hostname.is_empty():
+        panel_error.text="Host cannot be empty."
+        return
+    if OS.has_feature("web"):
+        if not (web_origin.begins_with("http://127.0.0.1:") or web_origin.begins_with("http://localhost:")):
+            panel_error.text="Raw TCP requires the locally served bridge. Use wss:// here, or open the local viewer."
+            return
+        client.configure_websocket(web_origin.replace("http://","ws://")+"/stream?target="+url.uri_encode())
+    else:
+        client.configure(hostname,int(port_text))
+    endpoint_url=url
     panel_error.text=""
-    client.configure(h,int(port_field.value))
+    clear_source_artwork()
+
+func clear_source_artwork() -> void:
+    canvas.clear_artwork()
+    eco.clear_selection()
+    eco.set_frame({})
+    eco_frame_accepted=-1
+
+func make_toolbar(layer:CanvasLayer) -> void:
+    var bar:=HBoxContainer.new()
+    toolbar=bar
+    bar.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+    bar.offset_left=-235; bar.offset_right=-16
+    bar.offset_top=14; bar.offset_bottom=50
+    var button:=Button.new()
+    button.text="Configure"
+    button.pressed.connect(toggle_connection_panel)
+    bar.add_child(button)
+    var full:=Button.new()
+    full.text="Fullscreen"
+    full.pressed.connect(toggle_fullscreen)
+    bar.add_child(full)
+    layer.add_child(bar)
+
+func toggle_fullscreen() -> void:
+    get_window().mode=Window.MODE_WINDOWED if get_window().mode==Window.MODE_FULLSCREEN else Window.MODE_FULLSCREEN
 
 func stop_connection() -> void:
     client.stop()
