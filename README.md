@@ -1,0 +1,22 @@
+# Living Currents — real-time data as living art
+
+A combined revival of Elements of Consumption (2011) by Stephen Makonin, Philippe Pasquier and Lyn Bartram, and eco-vis (2012) by Stephen Makonin, Maryam H Kashani and Lyn Bartram. The archived original Processing checkout is preserved in `OG/` (EoC) and `OG-eco-vis/` (eco-vis) at the revision recorded in `docs/ORIGINAL.md`.
+
+**Milestone 1**: native Godot display with four experimental artworks, original three EoC hues and both population mappings, a real TCP receiver, and AMPds2 and R1Hz playback adapters. This is a first visual port, not a pixel-identical reproduction of the original MSAFluid solver or timing.
+
+## Run
+- Open `godot/project.godot` in Godot 4.
+- Or run `./start-demo.command` on macOS: it starts a localhost **synthetic** TCP producer and launches the native artwork.
+- For an existing compatible feed: run Godot with `--path godot -- --host 192.168.1.10 --port 8769` (replace with your authorized endpoint). Without a connection or fresh sample the artwork fades rather than silently switching to synthetic readings.
+
+To run a real historical data replay, run `./start-ampds.command --speed 60` (default dataset folder `~/ai/datasets/AMPds.v2`). Add `--electricity-only` for electricity-only streams. Original data timestamps retained; 60× replay advances one recorded minute per real second. Seven days of prior records calibrate both modes, so default playback starts just after the first seven days.
+
+Keys: **1** Normal (last 24 h relative to historical daily mean), **2** Inverse (instantaneous demand against historical rate statistics); **3** Leaves, **4** Spiral (first experimental reimplementations of the original eco-vis artworks, with optional electricity device history); **H** toggle status overlay, **F** toggle fullscreen, **Esc** exit fullscreen / close.
+
+See [Living Currents Stream v0.1](docs/STREAM.md) for the proposed wire protocol and units. The R1Hz adapter runs with `./start-r1hz.command` (default `~/ai/datasets/R1Hz`, speed 1×), with original one-second timestamps and all 18 explicit electricity circuit histories.
+
+A producer must supply the historical statistics for the selected mode; the display does not invent a baseline. The demo computes *fixture* values, not real meter history. Live data is never sent to a public service. TCP is native; a browser export would require a WebSocket gateway.
+
+Original code/license and attribution are retained in OG. See [original source notes](docs/ORIGINAL.md) and [citation](docs/please_cite.bib). No original repository has been modified. Local legacy checkouts and datasets are excluded from Git; original source, licences, and citations can also be retrieved from the pinned URLs in docs/ORIGINAL.md.
+
+Verification: run `./tests/run_smoke.sh` with the two published datasets in their default local directories. See [milestone verification](docs/VERIFICATION.md).

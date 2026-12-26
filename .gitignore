@@ -1,0 +1,9 @@
+OG/
+godot/.godot/
+__pycache__/
+*.log
+.DS_Store
+
+OG-eco-vis/
+
+previews/

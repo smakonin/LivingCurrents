@@ -1,0 +1,29 @@
+#!/bin/bash
+# Loopback only. Requires Godot 4 and local datasets for recorded replay tests.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+GODOT="${GODOT:-/Applications/Godot.app/Contents/MacOS/Godot}"
+OUT="$(mktemp -d)"
+port="${EOC_TEST_PORT:-18780}"
+PID=
+cleanup() { if [ -n "$PID" ]; then kill "$PID" 2>/dev/null || true; fi; }
+trap cleanup EXIT
+"$GODOT" --headless --path godot --editor --import --quit > "$OUT/import.log" 2>&1
+if grep -E 'SCRIPT ERROR|ERROR:' "$OUT/import.log"; then exit 1; fi
+run() {
+  local name="$1" verify="$2" expected="$3"
+  shift 3
+  python3 "$@" --port "$port" > "$OUT/$name-server.log" 2>&1 &
+  PID=$!
+  "$GODOT" --headless --path godot --quit-after 4200 --max-fps 60 -- --port "$port" "$verify" > "$OUT/$name-client.log" 2>&1
+  cleanup; PID=
+  cat "$OUT/$name-client.log"
+  grep -q "$expected" "$OUT/$name-client.log"
+  if grep -E 'SCRIPT ERROR|ERROR:' "$OUT/$name-client.log"; then exit 1; fi
+  port=$((port+1))
+}
+run synthetic --verify-stream "STREAM PASS" scripts/demo_stream.py --period .2 --test-framing
+run ampds --verify-ampds "REPLAY PASS source=AMPds2" scripts/ampds_replay.py --speed 300
+run ampds_electric --verify-electricity-only "REPLAY PASS source=AMPds2" scripts/ampds_replay.py --speed 300 --electricity-only
+run r1hz --verify-r1hz "REPLAY PASS source=R1Hz" scripts/r1hz_replay.py --speed 5
+echo "Smoke tests passed. Logs: $OUT"
