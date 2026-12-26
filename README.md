@@ -11,7 +11,7 @@ A combined revival of Elements of Consumption (2011) by Stephen Makonin, Philipp
 
 To run a real historical data replay, run `./start-ampds.command --speed 60` (default dataset folder `~/ai/datasets/AMPds.v2`). Add `--electricity-only` for electricity-only streams. Original data timestamps retained; 60× replay advances one recorded minute per real second. Seven days of prior records calibrate both modes, so default playback starts just after the first seven days.
 
-Keys: **1** Normal (last 24 h relative to historical daily mean), **2** Inverse (instantaneous demand against historical rate statistics); **3** Leaves, **4** Spiral (first experimental reimplementations of the original eco-vis artworks, with optional electricity device history); **H** toggle status overlay, **F** toggle fullscreen, **Esc** exit fullscreen / close.
+Keys: **1** Normal (last 24 h relative to historical daily mean), **2** Inverse (instantaneous demand against historical rate statistics); **3** Leaves, **4** Spiral (first experimental reimplementations of the original eco-vis artworks, with optional electricity device history); **[ / ]** previous/next appliance, **0** all appliances, **P** switch Autumn/Spring palette; **C** open native connection panel (hostname, port, reconnect/disconnect, artwork); **H** toggle status overlay, **F** toggle fullscreen, **Esc** exit fullscreen / close.
 
 See [Living Currents Stream v0.1](docs/STREAM.md) for the proposed wire protocol and units. The R1Hz adapter runs with `./start-r1hz.command` (default `~/ai/datasets/R1Hz`, speed 1×), with original one-second timestamps and all 18 explicit electricity circuit histories.
 

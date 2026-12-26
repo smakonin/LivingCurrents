@@ -8,6 +8,7 @@ const UNITS = {
     "natural_gas": ["m3/h", "m3"]
 }
 const FIELDS = ["rate", "rolling_24h", "daily_mean", "mean_rate", "std_rate"]
+var enabled := true
 var host := "127.0.0.1"
 var port := 8769
 var peer: StreamPeerTCP
@@ -41,7 +42,21 @@ func disconnect_now() -> void:
     last_ts = -1
     source_id = ""
 
+func configure(new_host: String, new_port: int) -> void:
+    disconnect_now()
+    host=new_host
+    port=new_port
+    enabled=true
+    next_retry=0.0
+
+func stop() -> void:
+    enabled=false
+    disconnect_now()
+    status="paused"
+
 func update() -> void:
+    if not enabled:
+        return
     var now := clock_now()
     if peer == null:
         if now < next_retry:

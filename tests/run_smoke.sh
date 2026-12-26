@@ -10,6 +10,9 @@ cleanup() { if [ -n "$PID" ]; then kill "$PID" 2>/dev/null || true; fi; }
 trap cleanup EXIT
 "$GODOT" --headless --path godot --editor --import --quit > "$OUT/import.log" 2>&1
 if grep -E 'SCRIPT ERROR|ERROR:' "$OUT/import.log"; then exit 1; fi
+"$GODOT" --headless --path godot --script res://protocol_selftest.gd > "$OUT/protocol.log" 2>&1
+cat "$OUT/protocol.log"
+grep -q "PROTOCOL SELFTEST PASS" "$OUT/protocol.log"
 run() {
   local name="$1" verify="$2" expected="$3"
   shift 3

@@ -1,8 +1,8 @@
 extends Node2D
 ## Small semi-Lagrangian velocity / RGB dye prototype with pressure projection.
 ## Not the original MSA still-fluid numerical solver. See docs/ORIGINAL.md.
-const W = 80
-const H = 45
+const W = 120
+const H = 68
 const N = W * H
 const TICK = 1.0 / 20.0
 const M = preload("res://mapping.gd")
@@ -67,7 +67,7 @@ func set_counts(target: Array[int]) -> void:
 
 func water_path(a: Dictionary) -> void:
     var p: Vector2 = a.p
-    var end := p + Vector2(rng.randf_range(-16,16),rng.randf_range(-9,9))
+    var end := p + Vector2(rng.randf_range(-25,25),rng.randf_range(-14,14))
     var normal := (end-p).orthogonal()
     a.begin = p
     a.c1 = p + normal
@@ -85,14 +85,14 @@ func inject() -> void:
         var p := old
         var kind: int = a.kind
         if inverse or kind == 2:
-            p += Vector2(a.dir) * (0.12 if inverse else 0.15)
+            p += Vector2(a.dir) * (0.18 if inverse else 0.23)
             if p.x <= 1.0 or p.x >= W-2:
                 a.dir.x *= -1
             if p.y <= 1.0 or p.y >= H-2:
                 a.dir.y *= -1
             p = p.clamp(Vector2.ONE,Vector2(W-2,H-2))
         elif kind == 0:
-            p += Vector2(rng.randf_range(-1.1,1.1),rng.randf_range(-1.1,1.1))
+            p += Vector2(rng.randf_range(-1.4,1.4),rng.randf_range(-1.4,1.4))
             p = p.clamp(Vector2.ONE,Vector2(W-2,H-2))
         else:
             a.clock += TICK
@@ -154,7 +154,7 @@ func step() -> void:
             velocity[i]-=Vector2(pressure[i+1]-pressure[i-1],pressure[i+W]-pressure[i-W])*0.5
             var adv := sample_d(dye,Vector2(x,y)-velocity[i])
             var near := (dye[i-1]+dye[i+1]+dye[i-W]+dye[i+W])*0.25
-            dye_next[i] = adv.lerp(near,.07)*.985
+            dye_next[i] = adv.lerp(near,.04)*.997
     var swap_d := dye
     dye = dye_next
     dye_next = swap_d
@@ -167,7 +167,7 @@ func step() -> void:
         var s := sparks[j]
         s.old = s.p
         s.p = (Vector2(s.p) + sample_v(velocity,s.p)*0.8).clamp(Vector2.ZERO,Vector2(W-1,H-1))
-        s.alpha *= .955
+        s.alpha *= .985
         if s.alpha < .025:
             sparks.remove_at(j)
     sim_steps += 1
