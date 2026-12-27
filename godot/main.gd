@@ -3,6 +3,8 @@ const Client = preload("res://stream_client.gd")
 const Mapper = preload("res://mapping.gd")
 const Fluid = preload("res://fluid_canvas.gd")
 const Eco = preload("res://eco_canvas.gd")
+const Demo = preload("res://synthetic_demo.gd")
+const DEMO_URL = "demo://synthetic"
 var client = Client.new()
 var canvas: Node2D
 var overlay: Label
@@ -24,6 +26,14 @@ var connection_panel: PanelContainer
 var url_field: LineEdit
 var endpoint_url := "tcp://127.0.0.1:8769"
 var web_origin := ""
+var demo = null
+var demo_seq := 0
+var demo_next := 0.0
+var use_demo := false
+var bridge_available := false
+var verify_demo := false
+var device_button: Button
+var palette_button: Button
 var mode_field: OptionButton
 var source_field: OptionButton
 var toolbar: HBoxContainer
@@ -35,7 +45,12 @@ var began := 0.0
 
 func _ready() -> void:
     for arg in OS.get_cmdline_user_args():
-        if arg == "--verify-stream":
+        if arg == "--demo":
+            use_demo = true
+        elif arg == "--verify-demo":
+            use_demo = true
+            verify_demo = true
+        elif arg == "--verify-stream":
             verify = true
         elif arg == "--verify-ampds":
             verify_ampds = true
@@ -56,6 +71,9 @@ func _ready() -> void:
     endpoint_url="tcp://%s:%d" % [client.host,client.port]
     if OS.has_feature("web"):
         web_origin=str(JavaScriptBridge.eval("window.location.origin"))
+        var static_preview := bool(JavaScriptBridge.eval("new URLSearchParams(window.location.search).get('demo') === '1'"))
+        bridge_available = is_local_web() and not static_preview
+        use_demo = not bridge_available
         client.stop()
     canvas = Fluid.new()
     add_child(canvas)
@@ -74,14 +92,22 @@ func _ready() -> void:
     layer.add_child(overlay)
     make_connection_panel(layer)
     make_toolbar(layer)
-    if OS.has_feature("web"):
+    client.received.connect(on_frame)
+    if use_demo:
+        start_synthetic()
+    elif OS.has_feature("web"):
         connection_panel.show()
         apply_connection()
-    client.received.connect(on_frame)
     began = Time.get_ticks_msec()*0.001
 
 func _process(_delta:float) -> void:
+    if demo != null and client.clock_now() >= demo_next:
+        client.ingest((JSON.stringify(demo.frame(demo_seq))+"\n").to_utf8_buffer())
+        demo_seq += 1
+        demo_next=client.clock_now()+1.0
     client.update()
+    device_button.disabled=visual_mode<3 or not client.fresh()
+    palette_button.disabled=visual_mode<3
     var n := Mapper.counts(client.last_frame,inverse) if client.fresh() else Mapper.counts({},inverse)
     if visual_mode>=3 and (eco_frame_accepted!=client.accepted or eco_fresh!=client.fresh()):
         eco_frame_accepted=client.accepted
@@ -122,6 +148,7 @@ func _process(_delta:float) -> void:
     if not show_overlay and (not client.fresh() or client.last_frame.get("kind") in ["synthetic","replay"]):
         overlay.visible = true
         overlay.text = marker + quality_note
+    panel_error.visible=not panel_error.text.is_empty()
     status_field.text = "%s · %s\n%s%s" % [endpoint_url,client.status,marker,stamp]
     if soak_samples>0:
         if client.accepted>=soak_samples:
@@ -140,6 +167,13 @@ func _process(_delta:float) -> void:
     if capture_dir!="" and client.fresh() and not capture_started:
         capture_started=true
         capture_modes.call_deferred()
+    if verify_demo and client.accepted>=3:
+        eco.set_frame(client.last_frame)
+        var ok: bool=client.rejected==0 and client.fresh() and eco.leaf_specs.size()>0 and eco.rays.size()==360 and client.last_frame.electricity_devices.size()==4
+        eco.cycle_selection(1)
+        ok=ok and eco.selected_id!="" and eco.unavailable_bins==0
+        print("DEMO ", "PASS" if ok else "FAIL", " frames=",client.accepted," source=",client.source_id," leaves=",eco.leaf_specs.size()," rays=",eco.rays.size())
+        get_tree().quit(0 if ok else 1)
     if verify_ampds or verify_r1hz or verify_electrical:
         if client.accepted>=3 and canvas.sim_steps>=4:
             eco.set_frame(client.last_frame)
@@ -205,7 +239,7 @@ func _unhandled_key_input(event:InputEvent) -> void:
                 return
             if get_window().mode==Window.MODE_FULLSCREEN:
                 get_window().mode=Window.MODE_WINDOWED
-            else:
+            elif not OS.has_feature("web"):
                 get_tree().quit()
 
 func set_visual(value:int) -> void:
@@ -228,6 +262,7 @@ func capture_modes() -> void:
         set_visual(mode)
         await get_tree().create_timer(2.5 if mode<=2 else .5).timeout
         await RenderingServer.frame_post_draw
+        print("CAPTURE mode=",mode," source=",client.source_id," seq=",client.last_sequence," ts_ms=",client.last_ts," viewport=",get_viewport_rect().size," palette=",eco.spring_by_mode.get(mode,"fluid"))
         var result:=get_viewport().get_texture().get_image().save_png(capture_dir+"/mode-"+str(mode)+".png")
         if result!=OK:
             printerr("CAPTURE FAILED mode=",mode)
@@ -238,6 +273,7 @@ func capture_modes() -> void:
         eco.cycle_selection(1)
         await get_tree().create_timer(.4).timeout
         await RenderingServer.frame_post_draw
+        print("CAPTURE selected mode=",mode," source=",client.source_id," seq=",client.last_sequence," ts_ms=",client.last_ts," device=",eco.selected_id," palette=",eco.spring_by_mode[mode])
         var result:=get_viewport().get_texture().get_image().save_png(capture_dir+"/selected-"+str(mode)+".png")
         if result!=OK:
             get_tree().quit(1)
@@ -261,7 +297,7 @@ func on_frame(f: Dictionary) -> void:
 func make_connection_panel(layer:CanvasLayer) -> void:
     connection_panel=PanelContainer.new()
     connection_panel.custom_minimum_size=Vector2(430,0)
-    connection_panel.position=Vector2(30,140)
+    connection_panel.position=Vector2(30,100)
     var style:=StyleBoxFlat.new()
     style.bg_color=Color("#101c25")
     style.border_color=Color("#537581")
@@ -273,7 +309,7 @@ func make_connection_panel(layer:CanvasLayer) -> void:
     style.content_margin_bottom=18
     connection_panel.add_theme_stylebox_override("panel",style)
     var column:=VBoxContainer.new()
-    column.add_theme_constant_override("separation",12)
+    column.add_theme_constant_override("separation",6)
     connection_panel.add_child(column)
     var title:=Label.new()
     title.text="Living Currents — connection"
@@ -281,9 +317,9 @@ func make_connection_panel(layer:CanvasLayer) -> void:
     column.add_child(title)
     var explainer:=Label.new()
     explainer.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-    explainer.text="Type a TCP stream URL. The local web bridge connects to an approved TCP source. A WebSocket URL can also be used." if OS.has_feature("web") else "Connect to a Living Currents v0.1 TCP or WebSocket producer."
+    explainer.text="Try the built-in fictional demo, or connect to your own stream. Raw TCP requires the local bridge; secure WebSocket works on HTTPS." if OS.has_feature("web") else "Connect to a Living Currents v0.1 TCP or WebSocket producer, or try the fictional demo."
     column.add_child(explainer)
-    if OS.has_feature("web") and (web_origin.begins_with("http://127.0.0.1:") or web_origin.begins_with("http://localhost:")):
+    if OS.has_feature("web") and bridge_available:
         var preset_label:=Label.new()
         preset_label.text="Local replay preset"
         column.add_child(preset_label)
@@ -291,9 +327,12 @@ func make_connection_panel(layer:CanvasLayer) -> void:
         source_field.add_item("AMPds2 · minute readings")
         source_field.add_item("R1Hz · second readings")
         source_field.add_item("Custom stream")
+        source_field.add_item("Synthetic demo (fictional)")
         source_field.item_selected.connect(func(i:int):
             if i==0: url_field.text="tcp://127.0.0.1:8769"
             elif i==1: url_field.text="tcp://127.0.0.1:8770"
+            elif i==3: url_field.text=DEMO_URL
+            else: url_field.text=""
         )
         column.add_child(source_field)
     var endpoint_label:=Label.new()
@@ -324,12 +363,31 @@ func make_connection_panel(layer:CanvasLayer) -> void:
     mode_field.select(0)
     mode_field.item_selected.connect(func(i:int): set_visual(i+1))
     column.add_child(mode_field)
+    var demo_button:=Button.new()
+    demo_button.text="Try synthetic demo (no network)"
+    demo_button.pressed.connect(start_synthetic)
+    column.add_child(demo_button)
+    var art_row:=HBoxContainer.new()
+    device_button=Button.new()
+    device_button.text="Next appliance"
+    device_button.pressed.connect(func(): eco.cycle_selection(1))
+    art_row.add_child(device_button)
+    var all_button:=Button.new()
+    all_button.text="All appliances"
+    all_button.pressed.connect(func(): eco.clear_selection())
+    art_row.add_child(all_button)
+    palette_button=Button.new()
+    palette_button.text="Palette"
+    palette_button.pressed.connect(func(): eco.toggle_palette())
+    art_row.add_child(palette_button)
+    column.add_child(art_row)
     status_field=Label.new()
     status_field.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
     column.add_child(status_field)
     panel_error=Label.new()
     panel_error.add_theme_color_override("font_color",Color("#ffc0a8"))
     panel_error.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+    panel_error.hide()
     column.add_child(panel_error)
     var close_button:=Button.new()
     close_button.text="Return to artwork"
@@ -343,17 +401,21 @@ func toggle_connection_panel() -> void:
     if connection_panel.visible:
         url_field.text=endpoint_url
         if source_field!=null:
-            source_field.select(0 if endpoint_url=="tcp://127.0.0.1:8769" else (1 if endpoint_url=="tcp://127.0.0.1:8770" else 2))
+            source_field.select(0 if endpoint_url=="tcp://127.0.0.1:8769" else (1 if endpoint_url=="tcp://127.0.0.1:8770" else (3 if endpoint_url==DEMO_URL else 2)))
         url_field.grab_focus()
 
 func apply_connection() -> void:
     var url:=url_field.text.strip_edges()
+    if url==DEMO_URL:
+        start_synthetic()
+        return
     if url.begins_with("ws://") or url.begins_with("wss://"):
         if OS.has_feature("web") and web_origin.begins_with("https://") and url.begins_with("ws://"):
             panel_error.text="HTTPS pages require a secure wss:// stream."
             return
         endpoint_url=url
         panel_error.text=""
+        demo=null
         client.configure_websocket(url)
         clear_source_artwork()
         return
@@ -379,13 +441,30 @@ func apply_connection() -> void:
         panel_error.text="Host cannot be empty."
         return
     if OS.has_feature("web"):
-        if not (web_origin.begins_with("http://127.0.0.1:") or web_origin.begins_with("http://localhost:")):
+        if not bridge_available:
             panel_error.text="Raw TCP requires the locally served bridge. Use wss:// here, or open the local viewer."
             return
+        demo=null
         client.configure_websocket(web_origin.replace("http://","ws://")+"/stream?target="+url.uri_encode())
     else:
+        demo=null
         client.configure(hostname,int(port_text))
     endpoint_url=url
+    panel_error.text=""
+    clear_source_artwork()
+
+func is_local_web() -> bool:
+    return web_origin.begins_with("http://127.0.0.1:") or web_origin.begins_with("http://localhost:")
+
+func start_synthetic() -> void:
+    client.stop()
+    demo=Demo.new()
+    demo_seq=0
+    demo_next=0.0
+    client.status="connected"
+    endpoint_url=DEMO_URL
+    url_field.text=DEMO_URL
+    if source_field!=null: source_field.select(3)
     panel_error.text=""
     clear_source_artwork()
 
@@ -415,5 +494,6 @@ func toggle_fullscreen() -> void:
     get_window().mode=Window.MODE_WINDOWED if get_window().mode==Window.MODE_FULLSCREEN else Window.MODE_FULLSCREEN
 
 func stop_connection() -> void:
+    demo=null
     client.stop()
     panel_error.text=""

@@ -15,7 +15,7 @@ Keys: **1** Normal (last 24 h relative to historical daily mean), **2** Inverse 
 
 See [Living Currents Stream v0.1](docs/STREAM.md) for the proposed wire protocol and units. The R1Hz adapter runs with `./start-r1hz.command` (default `~/ai/datasets/R1Hz`, speed 1×), with original one-second timestamps and all 18 explicit electricity circuit histories.
 
-A producer must supply the historical statistics for the selected mode; the display does not invent a baseline. The demo computes *fixture* values, not real meter history. Live data is never sent to a public service. TCP is native; a browser export would require a WebSocket gateway.
+A producer must supply the historical statistics for the selected mode; the display does not invent a baseline. The demo computes *fixture* values, not real meter history. Live data is never sent to a public service. Native TCP works directly; the local browser version uses the WebSocket gateway below.
 
 Original code/license and attribution are retained in OG. See [original source notes](docs/ORIGINAL.md) and [citation](docs/please_cite.bib). No original repository has been modified. Local legacy checkouts and datasets are excluded from Git; original source, licences, and citations can also be retrieved from the pinned URLs in docs/ORIGINAL.md.
 
@@ -24,3 +24,9 @@ Verification: run `./tests/run_smoke.sh` with the two published datasets in thei
 
 ## Browser viewer
 Run `./start-web.command` to start both local replay sources, then open http://127.0.0.1:8779/. The same Godot artworks have a clickable configuration panel and fullscreen button. Choose AMPds2 or R1Hz from the local preset dropdown (then Connect), or type a stream URL such as `tcp://127.0.0.1:8769`. The localhost gateway converts the authorized TCP stream into WebSocket messages. To connect a different TCP producer, start the gateway with its explicit allowlist: `python3 scripts/web_bridge.py --allow tcp://meter-host:8769`. You can also type a direct WebSocket URL; HTTPS origins require secure `wss://`. The gateway binds loopback only and accepts only the matching local browser origin and allowlisted endpoints. GitHub Pages by itself cannot proxy TCP.
+
+### Standalone synthetic browser demo
+
+The Web export starts the clearly labelled **fictional-day-v1** demo on a non-local origin. No live endpoint, bridge, household dataset, or external feed is required. Each wall second advances a fictional source minute. Configure selects the artwork, appliance comparison, palette, or a user-supplied secure WebSocket. The local gateway still starts with the AMPds2 replay preset; click **Try synthetic demo (no network)** to switch deliberately. Disconnect does not fall back to synthetic data.
+
+To preview the static deployment locally, run `./build-web.command`, then `python3 -m http.server 8788 --bind 127.0.0.1 --directory web`, and open [the static preview](http://127.0.0.1:8788/?demo=1). Native Godot can also run with `-- --demo`. The built-in fixture is not an actual meter trace and is separate from the TCP producer used in stream-framing tests.

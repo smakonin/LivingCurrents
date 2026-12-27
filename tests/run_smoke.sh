@@ -13,6 +13,12 @@ if grep -E 'SCRIPT ERROR|ERROR:' "$OUT/import.log"; then exit 1; fi
 "$GODOT" --headless --path godot --script res://protocol_selftest.gd > "$OUT/protocol.log" 2>&1
 cat "$OUT/protocol.log"
 grep -q "PROTOCOL SELFTEST PASS" "$OUT/protocol.log"
+"$GODOT" --headless --path godot --script res://demo_selftest.gd > "$OUT/offline-fixture.log" 2>&1
+cat "$OUT/offline-fixture.log"
+grep -q "DEMO SELFTEST PASS" "$OUT/offline-fixture.log"
+"$GODOT" --headless --path godot --quit-after 600 --max-fps 60 -- --verify-demo > "$OUT/offline-renderer.log" 2>&1
+cat "$OUT/offline-renderer.log"
+grep -q "DEMO PASS" "$OUT/offline-renderer.log"
 run() {
   local name="$1" verify="$2" expected="$3"
   shift 3
