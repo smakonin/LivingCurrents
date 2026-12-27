@@ -2,7 +2,7 @@
 
 A combined revival of Elements of Consumption (2011) by Stephen Makonin, Philippe Pasquier and Lyn Bartram, and eco-vis (2012) by Stephen Makonin, Maryam H Kashani and Lyn Bartram. The archived original Processing checkout is preserved in `OG/` (EoC) and `OG-eco-vis/` (eco-vis) at the revision recorded in `docs/ORIGINAL.md`.
 
-**Milestone 1**: native Godot display with four experimental artworks, original three EoC hues and both population mappings, a real TCP receiver, and AMPds2 and R1Hz playback adapters. This is a first visual port, not a pixel-identical reproduction of the original MSAFluid solver or timing.
+**Milestone 1**: native Godot display with five experimental artworks, original three EoC hues and both population mappings, a real TCP receiver, and AMPds2 and R1Hz playback adapters. This is a first visual port, not a pixel-identical reproduction of the original MSAFluid solver or timing.
 
 ## Run
 - Open `godot/project.godot` in Godot 4.
@@ -11,7 +11,7 @@ A combined revival of Elements of Consumption (2011) by Stephen Makonin, Philipp
 
 To run a real historical data replay, run `./start-ampds.command --speed 60` (default dataset folder `~/ai/datasets/AMPds.v2`). Add `--electricity-only` for electricity-only streams. Original data timestamps retained; 60× replay advances one recorded minute per real second. Seven days of prior records calibrate both modes, so default playback starts just after the first seven days.
 
-Keys: **1** Normal (last 24 h relative to historical daily mean), **2** Inverse (instantaneous demand against historical rate statistics); **3** Leaves, **4** Spiral (first experimental reimplementations of the original eco-vis artworks, with optional electricity device history); **[ / ]** previous/next appliance, **0** all appliances, **P** switch Autumn/Spring palette; **C** open native connection panel (hostname, port, reconnect/disconnect, artwork); **H** toggle status overlay, **F** toggle fullscreen, **Esc** exit fullscreen / close.
+Keys: **1** Normal (last 24 h relative to historical daily mean), **2** Inverse (instantaneous demand against historical rate statistics); **3** Leaves, **4** Spiral (first experimental reimplementations of the original eco-vis artworks, with optional electricity device history); **[ / ]** previous/next appliance, **0** all appliances, **P** switch Autumn/Spring palette; **5** Constellations of Consumption (new for Living Currents); **C** open native connection panel (hostname, port, reconnect/disconnect, artwork); **H** toggle status overlay, **F** toggle fullscreen, **Esc** exit fullscreen / close.
 
 See [Living Currents Stream v0.1](docs/STREAM.md) for the proposed wire protocol and units. The R1Hz adapter runs with `./start-r1hz.command` (default `~/ai/datasets/R1Hz`, speed 1×), with original one-second timestamps and all 18 explicit electricity circuit histories.
 
@@ -30,3 +30,9 @@ Run `./start-web.command` to start both local replay sources, then open http://1
 The Web export starts the clearly labelled **fictional-day-v1** demo on a non-local origin. No live endpoint, bridge, household dataset, or external feed is required. Each wall second advances a fictional source minute. Configure selects the artwork, appliance comparison, palette, or a user-supplied secure WebSocket. The local gateway still starts with the AMPds2 replay preset; click **Try synthetic demo (no network)** to switch deliberately. Disconnect does not fall back to synthetic data.
 
 To preview the static deployment locally, run `./build-web.command`, then `python3 -m http.server 8788 --bind 127.0.0.1 --directory web`, and open [the static preview](http://127.0.0.1:8788/?demo=1). Native Godot can also run with `-- --demo`. The built-in fixture is not an actual meter trace and is separate from the TCP producer used in stream-framing tests.
+
+### Constellations of Consumption
+
+An original artwork for Living Currents: each reported electrical load occupies a stable colored star. Core area encodes complete rolling 24-hour Wh (fixed radius of 13 logical pixels at 1,000 Wh, capped at 34 pixels for display safety); the separate fading halo encodes current W with a fixed square-root response saturating at 2,000 W. Clicking a star or using [ / ] selects it and reveals its 24 oldest-first hourly Wh points on an orbit. Null bins make gaps, observed zero bins are outlined, and a partial history is never represented as a complete daily total. Unavailable or flagged current values suppress the current halo. Tiny, fixed background stars and the nebula are decorative, not measurements.
+
+Use the visible **Artwork** picker or key **5**. Press **P** for the alternate palette. With the local bridge running, [open Constellations from R1Hz](http://127.0.0.1:8779/?artwork=5&source=r1hz); for the network-free fictional data, open the static preview with `?demo=1&artwork=5`. No protocol changes are required. The aggregate is not double-counted when actual load records are present.

@@ -29,3 +29,9 @@ The bundled `fictional-day-v1` generator uses a repeating fictional day. It emit
 - Actual native Godot captures (Apple M6, compatibility OpenGL, 1280×720 logical viewport) are retained locally under `previews/synthetic-v1/`. `capture.txt` records the exact frame and palette of each. Mode 3 (Leaves, Autumn) and mode 4 (Spiral, Spring) were captured at seq 5 / 2020-01-01T18:45:00Z; selected views at seq 6, Base load. These images are screenshots of rendered fictional data, not generated illustrations.
 
 The repository remains private; no public Pages or portfolio change is made in this step. No household samples are bundled in the web export.
+
+## Constellations of Consumption (2026-12-26)
+
+Fifth original artwork, distinct from the historical four. The fixture verifies that Cooking transitions 900→0 W at sequence 1439→1440 while complete daily 975 Wh remains invariant and latest hour rises 585→600 Wh. The star core remains the same radius while the halo target falls to zero. Additional tests check reordered device records, aggregate exclusion, missing history and imputed rate handling, and source reset. `CONSTELLATION SELFTEST PASS`; the full native replay and bridge regression suite also passed with 18 R1Hz load stars and six AMPds2 load stars (one explicit aggregate excluded).
+
+The final browser export was opened at `http://127.0.0.1:8779/?artwork=5&source=r1hz` and showed actual R1Hz data (18 stars at seq 3, then Clothes Dryer selected, 3,170 Wh over 24h and 1 W now). Verified the visible five-artwork menu switching to Leaves, then the polished final preview with complete Fullscreen button and clicked star showing its orbital history. No raw household records included in the repository, no public release performed.

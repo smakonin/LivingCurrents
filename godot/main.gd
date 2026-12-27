@@ -3,12 +3,17 @@ const Client = preload("res://stream_client.gd")
 const Mapper = preload("res://mapping.gd")
 const Fluid = preload("res://fluid_canvas.gd")
 const Eco = preload("res://eco_canvas.gd")
+const Constellation = preload("res://constellation_canvas.gd")
+const ARTWORKS = ["Elements — accumulated","Elements — inverse","Leaves of Consumption","Spirals of Consumption","Constellations of Consumption"]
 const Demo = preload("res://synthetic_demo.gd")
 const DEMO_URL = "demo://synthetic"
 var client = Client.new()
 var canvas: Node2D
 var overlay: Label
 var eco: Node2D
+var stars: Node2D
+var toolbar_mode: OptionButton
+var initial_mode := 1
 var visual_mode := 1
 var eco_frame_accepted := -1
 var eco_fresh := false
@@ -66,6 +71,8 @@ func _ready() -> void:
             client.port = int(args[i+1])
         elif args[i]=="--soak":
             soak_samples=int(args[i+1])
+        elif args[i]=="--artwork":
+            initial_mode=clampi(int(args[i+1]),1,5)
         elif args[i]=="--capture-dir":
             capture_dir=args[i+1]
     endpoint_url="tcp://%s:%d" % [client.host,client.port]
@@ -75,11 +82,18 @@ func _ready() -> void:
         bridge_available = is_local_web() and not static_preview
         use_demo = not bridge_available
         client.stop()
+    if OS.has_feature("web") and bool(JavaScriptBridge.eval("new URLSearchParams(window.location.search).get('artwork') === '5'")):
+        initial_mode=5
+    if bridge_available and bool(JavaScriptBridge.eval("new URLSearchParams(window.location.search).get('source') === 'r1hz'")):
+        endpoint_url="tcp://127.0.0.1:8770"
     canvas = Fluid.new()
     add_child(canvas)
     eco = Eco.new()
     add_child(eco)
     eco.hide()
+    stars=Constellation.new()
+    add_child(stars)
+    stars.hide()
     var layer := CanvasLayer.new()
     add_child(layer)
     overlay = Label.new()
@@ -96,8 +110,9 @@ func _ready() -> void:
     if use_demo:
         start_synthetic()
     elif OS.has_feature("web"):
-        connection_panel.show()
+        if initial_mode!=5: connection_panel.show()
         apply_connection()
+    set_visual(initial_mode)
     began = Time.get_ticks_msec()*0.001
 
 func _process(_delta:float) -> void:
@@ -112,10 +127,10 @@ func _process(_delta:float) -> void:
     if visual_mode>=3 and (eco_frame_accepted!=client.accepted or eco_fresh!=client.fresh()):
         eco_frame_accepted=client.accepted
         eco_fresh=client.fresh()
-        eco.set_frame(client.last_frame if eco_fresh else {})
+        active_art().set_frame(client.last_frame if eco_fresh else {})
     if n != canvas.counts_now:
         canvas.set_counts(n)
-    var mode: String = ["Normal / 24h","Inverse / instant","Leaves / electricity","Spiral / electricity"][visual_mode-1]
+    var mode: String = ["Normal / 24h","Inverse / instant","Leaves / electricity","Spiral / electricity","Constellations / electricity"][visual_mode-1]
     var marker := "WAITING FOR DATA"
     if client.fresh():
         marker = "%s · %s · seq %d" % [str(client.last_frame.kind).to_upper(),client.last_frame.source,client.last_sequence]
@@ -135,10 +150,14 @@ func _process(_delta:float) -> void:
     var stamp := ""
     if client.fresh():
         stamp = "  " + Time.get_datetime_string_from_unix_time(client.last_ts/1000) + "Z"
-    overlay.text = "Living Currents  |  %s\n%s%s\nElectricity %d   Water %d   Gas %d\n1/2 fluid · 3 Leaves · 4 Spiral · C connection · H status · F fullscreen" % [mode,marker,stamp,n[0],n[1],n[2]]
+    overlay.text = "Living Currents  |  %s\n%s%s\nElectricity %d   Water %d   Gas %d\n1–5 artworks · C connection · H status · F fullscreen" % [mode,marker,stamp,n[0],n[1],n[2]]
     # Synthetic, stale and disconnected sources remain identifiable even in art-only mode.
-    if visual_mode>=3:
-        overlay.text="Living Currents  |  %s\n%s%s\n%s · %d unavailable bins\n3/4 canvases · [/] device · 0 all · P palette · C connection · H status" % [mode,marker,stamp,eco.selected_label,eco.unavailable_bins]
+    if visual_mode==5:
+        overlay.text="Living Currents  |  Constellations of Consumption\n%s%s\n%s\nCore = 24h Wh · halo = current W · select a star for hourly history" % [marker,stamp,stars.selected_label]
+        overlay.add_theme_color_override("font_color",Color("#e3e8ec"))
+        overlay.add_theme_color_override("font_outline_color",Color.BLACK)
+    elif visual_mode>=3:
+        overlay.text="Living Currents  |  %s\n%s%s\n%s · %d unavailable bins\n1–5 artworks · [/] device · 0 all · P palette · C connection · H status" % [mode,marker,stamp,eco.selected_label,eco.unavailable_bins]
         overlay.add_theme_color_override("font_color",Color("#203039") if eco.spring_by_mode[visual_mode] else Color("#e3e8ec"))
         overlay.add_theme_color_override("font_outline_color",Color("#fff3e8") if eco.spring_by_mode[visual_mode] else Color.BLACK)
     else:
@@ -159,8 +178,8 @@ func _process(_delta:float) -> void:
             else:
                 print("SOAK PASS source=",client.last_frame.source," samples=",client.accepted," span_ms=",span," visual=",visual_mode)
                 get_tree().quit(0)
-        elif client.accepted>0 and int(client.accepted/5)%4+1!=visual_mode:
-            set_visual(int(client.accepted/5)%4+1)
+        elif client.accepted>0 and int(client.accepted/5)%5+1!=visual_mode:
+            set_visual(int(client.accepted/5)%5+1)
         elif Time.get_ticks_msec()*.001-began>maxf(45.0,soak_samples*2.5):
             printerr("SOAK FAIL timeout")
             get_tree().quit(1)
@@ -168,10 +187,11 @@ func _process(_delta:float) -> void:
         capture_started=true
         capture_modes.call_deferred()
     if verify_demo and client.accepted>=3:
+        stars.set_frame(client.last_frame)
         eco.set_frame(client.last_frame)
         var ok: bool=client.rejected==0 and client.fresh() and eco.leaf_specs.size()>0 and eco.rays.size()==360 and client.last_frame.electricity_devices.size()==4
         eco.cycle_selection(1)
-        ok=ok and eco.selected_id!="" and eco.unavailable_bins==0
+        ok=ok and eco.selected_id!="" and eco.unavailable_bins==0 and stars.stars.size()==3
         print("DEMO ", "PASS" if ok else "FAIL", " frames=",client.accepted," source=",client.source_id," leaves=",eco.leaf_specs.size()," rays=",eco.rays.size())
         get_tree().quit(0 if ok else 1)
     if verify_ampds or verify_r1hz or verify_electrical:
@@ -185,8 +205,10 @@ func _process(_delta:float) -> void:
             var devs: Array=client.last_frame.get("electricity_devices",[])
             var expected_devices:=19 if verify_r1hz else 7
             var expected_source: String="R1Hz" if verify_r1hz else "AMPds2"
+            stars.set_frame(client.last_frame)
+            var expected_stars:=expected_devices-1
             var electrical_ok: bool=client.last_frame.channels.size()==1 and client.last_frame.channels.has("electricity") if verify_r1hz or verify_electrical else client.last_frame.channels.size()==3
-            if client.last_frame.get("kind")!="replay" or client.last_frame.source!=expected_source or devs.size()!=expected_devices or not electrical_ok or all_leaves==0 or all_rays!=360 or not selection_ok:
+            if client.last_frame.get("kind")!="replay" or client.last_frame.source!=expected_source or devs.size()!=expected_devices or not electrical_ok or all_leaves==0 or all_rays!=360 or not selection_ok or stars.stars.size()!=expected_stars:
                 printerr("AMPDS FAIL: incorrect history or art geometry")
                 get_tree().quit(1)
             else:
@@ -219,16 +241,18 @@ func _unhandled_key_input(event:InputEvent) -> void:
             set_visual(3)
         KEY_4:
             set_visual(4)
+        KEY_5:
+            set_visual(5)
         KEY_C:
             toggle_connection_panel()
         KEY_BRACKETLEFT:
-            if visual_mode>=3: eco.cycle_selection(-1)
+            if visual_mode>=3: active_art().cycle_selection(-1)
         KEY_BRACKETRIGHT:
-            if visual_mode>=3: eco.cycle_selection(1)
+            if visual_mode>=3: active_art().cycle_selection(1)
         KEY_0:
-            if visual_mode>=3: eco.clear_selection()
+            if visual_mode>=3: active_art().clear_selection()
         KEY_P:
-            if visual_mode>=3: eco.toggle_palette()
+            if visual_mode>=3: active_art().toggle_palette()
         KEY_H:
             show_overlay=not show_overlay
         KEY_F:
@@ -246,19 +270,25 @@ func set_visual(value:int) -> void:
     visual_mode=value
     if mode_field!=null:
         mode_field.select(value-1)
+    if toolbar_mode!=null:
+        toolbar_mode.select(value-1)
     inverse=value==2
     canvas.reset_mode(inverse)
     canvas.visible=value<=2
     canvas.set_process(value<=2)
-    eco.visible=value>=3
+    eco.visible=value==3 or value==4
+    stars.visible=value==5
     if value>=3:
-        eco.select_mode(value)
-        eco.set_frame(client.last_frame if client.fresh() else {})
+        if value<5: eco.select_mode(value)
+        active_art().set_frame(client.last_frame if client.fresh() else {})
         eco_frame_accepted=client.accepted
         eco_fresh=client.fresh()
 
+func active_art() -> Node2D:
+    return stars if visual_mode==5 else eco
+
 func capture_modes() -> void:
-    for mode in range(1,5):
+    for mode in range(1,6):
         set_visual(mode)
         await get_tree().create_timer(2.5 if mode<=2 else .5).timeout
         await RenderingServer.frame_post_draw
@@ -268,18 +298,18 @@ func capture_modes() -> void:
             printerr("CAPTURE FAILED mode=",mode)
             get_tree().quit(1)
             return
-    for mode in [3,4]:
+    for mode in [3,4,5]:
         set_visual(mode)
-        eco.cycle_selection(1)
+        active_art().cycle_selection(1)
         await get_tree().create_timer(.4).timeout
         await RenderingServer.frame_post_draw
-        print("CAPTURE selected mode=",mode," source=",client.source_id," seq=",client.last_sequence," ts_ms=",client.last_ts," device=",eco.selected_id," palette=",eco.spring_by_mode[mode])
+        print("CAPTURE selected mode=",mode," source=",client.source_id," seq=",client.last_sequence," ts_ms=",client.last_ts," device=",active_art().selected_id," palette=",eco.spring_by_mode.get(mode,"constellation"))
         var result:=get_viewport().get_texture().get_image().save_png(capture_dir+"/selected-"+str(mode)+".png")
         if result!=OK:
             get_tree().quit(1)
             return
-        eco.clear_selection()
-    print("CAPTURE PASS: four Godot canvases and selected appliance views")
+        active_art().clear_selection()
+    print("CAPTURE PASS: five Godot canvases and selected appliance views")
     get_tree().quit(0)
 
 
@@ -288,6 +318,7 @@ func on_frame(f: Dictionary) -> void:
         canvas.clear_artwork()
         eco.clear_selection()
         eco.set_frame({})
+        stars.clear_source()
         eco_frame_accepted=-1
     previous_source=f.source
     if soak_first<0:
@@ -358,7 +389,7 @@ func make_connection_panel(layer:CanvasLayer) -> void:
     mode_label.text="Artwork"
     column.add_child(mode_label)
     mode_field=OptionButton.new()
-    for label in ["Elements — accumulated","Elements — inverse","Leaves of Consumption","Spirals of Consumption"]:
+    for label in ARTWORKS:
         mode_field.add_item(label)
     mode_field.select(0)
     mode_field.item_selected.connect(func(i:int): set_visual(i+1))
@@ -370,15 +401,15 @@ func make_connection_panel(layer:CanvasLayer) -> void:
     var art_row:=HBoxContainer.new()
     device_button=Button.new()
     device_button.text="Next appliance"
-    device_button.pressed.connect(func(): eco.cycle_selection(1))
+    device_button.pressed.connect(func(): active_art().cycle_selection(1))
     art_row.add_child(device_button)
     var all_button:=Button.new()
     all_button.text="All appliances"
-    all_button.pressed.connect(func(): eco.clear_selection())
+    all_button.pressed.connect(func(): active_art().clear_selection())
     art_row.add_child(all_button)
     palette_button=Button.new()
     palette_button.text="Palette"
-    palette_button.pressed.connect(func(): eco.toggle_palette())
+    palette_button.pressed.connect(func(): active_art().toggle_palette())
     art_row.add_child(palette_button)
     column.add_child(art_row)
     status_field=Label.new()
@@ -472,14 +503,23 @@ func clear_source_artwork() -> void:
     canvas.clear_artwork()
     eco.clear_selection()
     eco.set_frame({})
+    stars.clear_source()
     eco_frame_accepted=-1
 
 func make_toolbar(layer:CanvasLayer) -> void:
     var bar:=HBoxContainer.new()
     toolbar=bar
     bar.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-    bar.offset_left=-235; bar.offset_right=-16
+    bar.offset_left=-558; bar.offset_right=-16
     bar.offset_top=14; bar.offset_bottom=50
+    var art_label:=Label.new()
+    art_label.text="Artwork"
+    bar.add_child(art_label)
+    toolbar_mode=OptionButton.new()
+    toolbar_mode.custom_minimum_size=Vector2(260,0)
+    for label in ARTWORKS: toolbar_mode.add_item(label)
+    toolbar_mode.item_selected.connect(func(i:int): set_visual(i+1))
+    bar.add_child(toolbar_mode)
     var button:=Button.new()
     button.text="Configure"
     button.pressed.connect(toggle_connection_panel)
