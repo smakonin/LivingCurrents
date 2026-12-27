@@ -28,10 +28,13 @@ func _initialize() -> void:
     check(S.twinkle(0,"COOKING",0)==1.0 and S.twinkle(0,"COOKING",1.0)==1.0 and S.twinkle(null,"COOKING",1.0)==1.0,"off and unavailable stars cannot twinkle")
     check(not is_equal_approx(S.twinkle(900,"COOKING",0),S.twinkle(900,"COOKING",1.0)),"active star varies smoothly")
     for t in range(100): check(S.twinkle(900,"COOKING",float(t)/10.0)>=.78 and S.twinkle(900,"COOKING",float(t)/10.0)<=1.22,"bounded twinkle")
-    var points:=S.six_points(Vector2.ZERO,13.0)
-    var area:=0.0
-    for i in range(points.size()): area+=points[i].cross(points[(i+1)%points.size()])/2.0
-    check(points.size()==12 and is_equal_approx(absf(area),PI*169.0),"six-point geometry retains equivalent Wh area")
+    check(is_equal_approx(S.optical_alpha(Vector2.ZERO,0),1.0),"bright core center")
+    check(S.optical_alpha(Vector2(.3,0),0)>S.optical_alpha(Vector2(.6,0),0),"radial smooth falloff")
+    check(S.optical_alpha(Vector2(1,0),0)==0 and S.optical_alpha(Vector2(1,0),2)==0,"no hard texture edge")
+    for axis in range(6):
+        var ray:=Vector2.from_angle(axis*PI/3.0)*.5
+        var gap:=Vector2.from_angle((axis+.5)*PI/3.0)*.5
+        check(S.optical_alpha(ray,2)>S.optical_alpha(gap,2)*5.0,"six narrow tapered diffraction rays")
     view.clear_source()
     check(view.positions.is_empty() and view.stars.is_empty(),"source clear")
     view.free()

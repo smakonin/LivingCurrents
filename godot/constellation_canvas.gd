@@ -15,15 +15,18 @@ var warm := false
 var background := PackedVector2Array()
 var background_sizes := PackedFloat32Array()
 var sky_texture: ImageTexture
+var core_texture: ImageTexture
+var bloom_texture: ImageTexture
+var diffraction_texture: ImageTexture
 var current_frame: Dictionary={}
 var sky_seconds:=0.0
 
 func _ready() -> void:
     var rng:=RandomNumberGenerator.new()
     rng.seed=502612
-    for i in range(430):
+    for i in range(1200):
         background.append(Vector2(rng.randf(),rng.randf()))
-        background_sizes.append(rng.randf_range(.3,1.15))
+        background_sizes.append(.25+pow(rng.randf(),3.1)*1.05)
     # Soft, fixed decorative nebula, not a measurement or randomized telemetry.
     var img:=Image.create(320,180,false,Image.FORMAT_RGBA8)
     for y in range(180):
@@ -35,6 +38,9 @@ func _ready() -> void:
             var grain:=rng.randf_range(0.0,.008)
             img.set_pixel(x,y,Color(.014+.025*a+.018*b+.015*band+grain,.025+.029*a+.009*b+.012*band+grain,.065+.073*a+.058*b+.035*band+grain))
     sky_texture=ImageTexture.create_from_image(img)
+    core_texture=optical_texture(0)
+    bloom_texture=optical_texture(1)
+    diffraction_texture=optical_texture(2)
 
 static func metrics(d: Dictionary) -> Dictionary:
     var bins: Array=d.get("hourly_wh",[])
@@ -160,23 +166,36 @@ static func twinkle(rate: Variant,id: String,time: float) -> float:
     var amplitude:=.22*clampf(sqrt(float(rate)/400.0),.08,1.0)
     return 1.0+amplitude*(.65*sin(time*3.8+phase)+.35*sin(time*6.1+phase*1.7))
 
-static func six_points(p:Vector2,r:float) -> PackedVector2Array:
-    var points:=PackedVector2Array()
-    # 6 points / 12 vertices, angular spacing 30 degrees; polygon area
-    # equals a circle of radius r, preserving the area-based Wh mapping.
-    var outer:=r*sqrt(PI/(3.0*.48))
-    for i in range(12):
-        var a:float=-PI/2.0+float(i)*TAU/12.0
-        points.append(p+Vector2(cos(a),sin(a))*outer*(1.0 if i%2==0 else .48))
-    return points
+static func optical_alpha(p:Vector2,kind:int) -> float:
+    var r:=p.length()
+    # Fade to exactly zero at the edge of the sprite, without hard silhouettes.
+    var edge:=1.0-smoothstep(.72,1.0,r)
+    if kind==0:
+        return exp(-r*r/0.060)*edge
+    if kind==1:
+        return exp(-r*r/0.24)*edge
+    var power:=0.0
+    for i in range(3):
+        var axis:=Vector2.from_angle(float(i)*PI/3.0)
+        var along:=absf(p.dot(axis))
+        var cross:=absf(p.cross(axis))
+        # A thin, softly tapering diffraction streak; 3 axes, 6 rays.
+        var width:=lerpf(.035,.008,smoothstep(0.0,1.0,along))
+        power+=exp(-along*4.2)*exp(-cross*cross/(2.0*width*width))
+    return minf(power,1.0)*edge
 
-func draw_glow(p: Vector2,r: float,color: Color,strength: float) -> void:
-    if strength<=.001: return
-    for i in range(18,0,-1):
-        var t:=float(i)/18.0
-        var c:=color
-        c.a=strength*.075*pow(1.0-t,1.4)+.002*strength
-        draw_circle(p,r*t,c,true,-1,true)
+static func optical_texture(kind:int) -> ImageTexture:
+    var img:=Image.create(256,256,false,Image.FORMAT_RGBA8)
+    for y in range(256):
+        for x in range(256):
+            var pt:=Vector2((float(x)+.5)/128.0-1.0,(float(y)+.5)/128.0-1.0)
+            img.set_pixel(x,y,Color(1,1,1,optical_alpha(pt,kind)))
+    return ImageTexture.create_from_image(img)
+
+func optical_sprite(texture:ImageTexture,p:Vector2,radius:float,color:Color,opacity:float) -> void:
+    if radius<=0 or opacity<=.001 or texture==null: return
+    var extent:=Vector2.ONE*radius
+    draw_texture_rect(texture,Rect2(p-extent,extent*2.0),false,Color(color,clampf(opacity,0,1)))
 
 func _draw() -> void:
     var size:=get_viewport_rect().size
@@ -186,7 +205,7 @@ func _draw() -> void:
     if sky_texture!=null: draw_texture_rect(sky_texture,Rect2(Vector2.ZERO,size),false)
     for i in range(background.size()):
         var radius:=background_sizes[i]*scale_factor
-        draw_circle(background[i]*size,radius,Color(.65,.78,.94,.10+radius*.14),true,-1,true)
+        draw_circle(background[i]*size,radius,Color(.65,.78,.94,.10+radius*.20),true,-1,true)
     if stars.is_empty():
         draw_string(font,Vector2(size.x*.5-172,size.y*.5),"Waiting for electricity device history",HORIZONTAL_ALIGNMENT_LEFT,-1,17,Color("#a8bdd1"))
         return
@@ -198,29 +217,22 @@ func _draw() -> void:
         var strength: float=glows.get(s.id,0.0)
         var scintillation:=twinkle(m.rate,s.id,sky_seconds)
         var luminance:=clampf(strength*scintillation,0.0,1.22)
-        draw_glow(p,26.0*scale_factor+r+luminance*60.0*scale_factor,c,luminance)
-        if luminance>.005:
-            # Three diagonal diffraction axes make six fine points.
-            for axis in range(3):
-                var direction:=Vector2.from_angle(-PI/2.0+axis*PI/3.0)
-                var length:float=r*1.48+(8.0+luminance*40.0)*scale_factor
-                var shimmer:=Color(c,.55*luminance)
-                draw_line(p-direction*length,p+direction*length,shimmer,1.2,true)
-                var tip:=Color(c,.20*luminance)
-                draw_line(p-direction*length*1.3,p+direction*length*1.3,tip,.65,true)
+        # Current power animates only the diffuse bloom and fine rays.
+        # Energy uses the same square-root scale for the luminous core footprint.
+        optical_sprite(bloom_texture,p,(8.0+float(r)+luminance*54.0)*scale_factor,c,.48*luminance)
         if m.missing>0:
             draw_arc(p,7.0*scale_factor,0,TAU,32,Color(c,.45),1.2,true)
         elif r>.05:
-            # Soft spectral core; the outer radius carries the daily energy.
-            for j in range(14,0,-1):
-                var t:=float(j)/14.0
-                var shade:=c.lerp(Color("#fff7ed"),pow(1.0-t,1.6))
-                shade.a=.42+.55*(1.0-t)
-                draw_colored_polygon(six_points(p,r*t),shade)
+            var ray_extent:=r*1.8+(8.0+luminance*40.0)*scale_factor
+            optical_sprite(diffraction_texture,p,ray_extent,c,.34+.55*luminance)
+            optical_sprite(bloom_texture,p,maxf(3.0,r*.88),c,.65)
+            optical_sprite(core_texture,p,maxf(1.7,r*.65),c.lerp(Color.WHITE,.82),.98)
         else:
-            var outline:=six_points(p,2.8*scale_factor)
-            outline.append(outline[0])
-            draw_polyline(outline,Color(c,.72),1.0,true)
+            draw_arc(p,2.8*scale_factor,0,TAU,24,Color(c,.72),1.0,true)
+        # A load with zero or partial daily history may still be actively drawing
+        # positive observed power: the optical halo above is independent.
+        if luminance>.005 and (m.missing>0 or r<=.05):
+            optical_sprite(diffraction_texture,p,(12.0+luminance*42.0)*scale_factor,c,.7*luminance)
         if stars.size()<=8 and s.id!=selected_id:
             var label: String=s.label
             var font_size:=roundi(14*scale_factor)
