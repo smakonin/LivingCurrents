@@ -16,6 +16,7 @@ var background := PackedVector2Array()
 var background_sizes := PackedFloat32Array()
 var sky_texture: ImageTexture
 var current_frame: Dictionary={}
+var sky_seconds:=0.0
 
 func _ready() -> void:
     var rng:=RandomNumberGenerator.new()
@@ -142,6 +143,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _process(delta: float) -> void:
     if not visible: return
+    sky_seconds+=delta
     for s in stars:
         glows[s.id]=lerpf(float(glows.get(s.id,0.0)),float(s.m.glow),1.0-exp(-delta*3.5))
     queue_redraw()
@@ -149,6 +151,24 @@ func _process(delta: float) -> void:
 func star_color(id: String) -> Color:
     var colors: Array=ALT if warm else COLORS
     return colors[absi(id.hash())%colors.size()]
+
+static func twinkle(rate: Variant,id: String,time: float) -> float:
+    if rate==null or float(rate)<=0.0: return 1.0
+    var phase:=float(absi(id.hash())%360)*PI/180.0
+    # Smooth, independent scintillation, without rapid flashing. The power
+    # determines how noticeable it is, but the daily core geometry never pulses.
+    var amplitude:=.22*clampf(sqrt(float(rate)/400.0),.08,1.0)
+    return 1.0+amplitude*(.65*sin(time*3.8+phase)+.35*sin(time*6.1+phase*1.7))
+
+static func six_points(p:Vector2,r:float) -> PackedVector2Array:
+    var points:=PackedVector2Array()
+    # 6 points / 12 vertices, angular spacing 30 degrees; polygon area
+    # equals a circle of radius r, preserving the area-based Wh mapping.
+    var outer:=r*sqrt(PI/(3.0*.48))
+    for i in range(12):
+        var a:float=-PI/2.0+float(i)*TAU/12.0
+        points.append(p+Vector2(cos(a),sin(a))*outer*(1.0 if i%2==0 else .48))
+    return points
 
 func draw_glow(p: Vector2,r: float,color: Color,strength: float) -> void:
     if strength<=.001: return
@@ -176,12 +196,18 @@ func _draw() -> void:
         var c:=star_color(s.id)
         var r:=minf(float(m.radius),34.0)*scale_factor
         var strength: float=glows.get(s.id,0.0)
-        draw_glow(p,26.0*scale_factor+r+strength*60.0*scale_factor,c,strength)
-        if strength>.05:
-            var shimmer:=Color(c,.38*strength)
-            var length: float=(float(r)+7.0+strength*26.0)*scale_factor
-            draw_line(p-Vector2(length,0),p+Vector2(length,0),shimmer,1.1,true)
-            draw_line(p-Vector2(0,length),p+Vector2(0,length),shimmer,1.1,true)
+        var scintillation:=twinkle(m.rate,s.id,sky_seconds)
+        var luminance:=clampf(strength*scintillation,0.0,1.22)
+        draw_glow(p,26.0*scale_factor+r+luminance*60.0*scale_factor,c,luminance)
+        if luminance>.005:
+            # Three diagonal diffraction axes make six fine points.
+            for axis in range(3):
+                var direction:=Vector2.from_angle(-PI/2.0+axis*PI/3.0)
+                var length:float=r*1.48+(8.0+luminance*40.0)*scale_factor
+                var shimmer:=Color(c,.55*luminance)
+                draw_line(p-direction*length,p+direction*length,shimmer,1.2,true)
+                var tip:=Color(c,.20*luminance)
+                draw_line(p-direction*length*1.3,p+direction*length*1.3,tip,.65,true)
         if m.missing>0:
             draw_arc(p,7.0*scale_factor,0,TAU,32,Color(c,.45),1.2,true)
         elif r>.05:
@@ -190,9 +216,11 @@ func _draw() -> void:
                 var t:=float(j)/14.0
                 var shade:=c.lerp(Color("#fff7ed"),pow(1.0-t,1.6))
                 shade.a=.42+.55*(1.0-t)
-                draw_circle(p,r*t,shade,true,-1,true)
+                draw_colored_polygon(six_points(p,r*t),shade)
         else:
-            draw_arc(p,2.8*scale_factor,0,TAU,24,Color(c,.72),1.0,true)
+            var outline:=six_points(p,2.8*scale_factor)
+            outline.append(outline[0])
+            draw_polyline(outline,Color(c,.72),1.0,true)
         if stars.size()<=8 and s.id!=selected_id:
             var label: String=s.label
             var font_size:=roundi(14*scale_factor)

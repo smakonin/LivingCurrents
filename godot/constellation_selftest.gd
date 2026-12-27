@@ -25,6 +25,13 @@ func _initialize() -> void:
     missing.quality="imputed"
     var m:Dictionary=S.metrics(missing)
     check(m.missing==1 and m.radius==0 and m.rate==null and m.glow==0,"missing history and flagged rate not fabricated")
+    check(S.twinkle(0,"COOKING",0)==1.0 and S.twinkle(0,"COOKING",1.0)==1.0 and S.twinkle(null,"COOKING",1.0)==1.0,"off and unavailable stars cannot twinkle")
+    check(not is_equal_approx(S.twinkle(900,"COOKING",0),S.twinkle(900,"COOKING",1.0)),"active star varies smoothly")
+    for t in range(100): check(S.twinkle(900,"COOKING",float(t)/10.0)>=.78 and S.twinkle(900,"COOKING",float(t)/10.0)<=1.22,"bounded twinkle")
+    var points:=S.six_points(Vector2.ZERO,13.0)
+    var area:=0.0
+    for i in range(points.size()): area+=points[i].cross(points[(i+1)%points.size()])/2.0
+    check(points.size()==12 and is_equal_approx(absf(area),PI*169.0),"six-point geometry retains equivalent Wh area")
     view.clear_source()
     check(view.positions.is_empty() and view.stars.is_empty(),"source clear")
     view.free()
