@@ -6,6 +6,7 @@ const SPRING = [Color8(177,160,165),Color8(225,76,104),Color8(235,206,123),Color
 const IDS = ["WHE","HPE","FGE","FRE","WOE","TVE","OTHER"]
 const MASK_SIZE = Vector2i(132,88)
 var mode := 3
+var show_labels:=true
 var spring_by_mode := {3:false,4:true}
 var selected_id := ""
 var selected_label := "All devices"
@@ -229,6 +230,6 @@ func _draw() -> void:
                 c.a=.86
                 draw_line(center+direction*float(segment.start)*scale_to_view,
                     center+direction*float(segment.end)*scale_to_view,c,2.0,true)
-    if leaf_specs.is_empty() and rays.is_empty():
+    if show_labels and leaf_specs.is_empty() and rays.is_empty():
         var ink := Color("#333333") if spring else Color.WHITE
         draw_string(ThemeDB.fallback_font,vs/2-Vector2(160,0),message,HORIZONTAL_ALIGNMENT_LEFT,-1,20,ink)

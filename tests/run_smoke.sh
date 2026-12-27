@@ -19,6 +19,9 @@ grep -q "DEMO SELFTEST PASS" "$OUT/offline-fixture.log"
 "$GODOT" --headless --path godot --script res://constellation_selftest.gd > "$OUT/constellation.log" 2>&1
 cat "$OUT/constellation.log"
 grep -q "CONSTELLATION SELFTEST PASS" "$OUT/constellation.log"
+"$GODOT" --headless --path godot --script res://focus_selftest.gd > "$OUT/focus.log" 2>&1
+cat "$OUT/focus.log"
+grep -q "FOCUS SELFTEST PASS" "$OUT/focus.log"
 "$GODOT" --headless --path godot --quit-after 600 --max-fps 60 -- --verify-demo > "$OUT/offline-renderer.log" 2>&1
 cat "$OUT/offline-renderer.log"
 grep -q "DEMO PASS" "$OUT/offline-renderer.log"

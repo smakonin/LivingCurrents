@@ -12,7 +12,12 @@ var canvas: Node2D
 var overlay: Label
 var eco: Node2D
 var stars: Node2D
-var toolbar_mode: OptionButton
+var toolbar_menu: MenuButton
+var full_icon_button: Button
+var settings_icon_button: Button
+var focus_mode:=false
+var focus_fullscreen_seen:=false
+var icon_cache: Dictionary={}
 var initial_mode := 1
 var visual_mode := 1
 var eco_frame_accepted := -1
@@ -145,28 +150,35 @@ func _process(_delta:float) -> void:
                 flagged.append(k+":"+str(ch.get("quality")))
         if not flagged.is_empty():
             quality_note=" · "+", ".join(flagged)
+    if focus_mode:
+        if get_window().mode==Window.MODE_FULLSCREEN:
+            focus_fullscreen_seen=true
+        elif focus_fullscreen_seen:
+            restore_focus()
     overlay.visible = show_overlay
-    if toolbar!=null: toolbar.visible=show_overlay or connection_panel.visible
+    if toolbar!=null: toolbar.visible=not focus_mode
+    if settings_icon_button!=null: settings_icon_button.tooltip_text="Settings · "+marker+quality_note
+    if full_icon_button!=null:
+        var full:=get_window().mode==Window.MODE_FULLSCREEN
+        full_icon_button.icon=make_icon("restore" if full else "fullscreen")
+        full_icon_button.tooltip_text="Exit fullscreen" if full else "Fullscreen (F)"
     var stamp := ""
     if client.fresh():
         stamp = "  " + Time.get_datetime_string_from_unix_time(client.last_ts/1000) + "Z"
-    overlay.text = "Living Currents  |  %s\n%s%s\nElectricity %d   Water %d   Gas %d\n1–5 artworks · C connection · H status · F fullscreen" % [mode,marker,stamp,n[0],n[1],n[2]]
-    # Synthetic, stale and disconnected sources remain identifiable even in art-only mode.
+    overlay.text = "Living Currents  |  %s\n%s%s\nElectricity %d   Water %d   Gas %d\n1–5 artworks · C connection · H focus · F fullscreen" % [mode,marker,stamp,n[0],n[1],n[2]]
+    # Full source provenance remains in normal status and Settings; intentional focus mode hides text.
     if visual_mode==5:
         overlay.text="Living Currents  |  Constellations of Consumption\n%s%s\n%s\nCore = 24h Wh · halo = current W · select a star for hourly history" % [marker,stamp,stars.selected_label]
         overlay.add_theme_color_override("font_color",Color("#e3e8ec"))
         overlay.add_theme_color_override("font_outline_color",Color.BLACK)
     elif visual_mode>=3:
-        overlay.text="Living Currents  |  %s\n%s%s\n%s · %d unavailable bins\n1–5 artworks · [/] device · 0 all · P palette · C connection · H status" % [mode,marker,stamp,eco.selected_label,eco.unavailable_bins]
+        overlay.text="Living Currents  |  %s\n%s%s\n%s · %d unavailable bins\n1–5 artworks · [/] device · 0 all · P palette · C connection · H focus" % [mode,marker,stamp,eco.selected_label,eco.unavailable_bins]
         overlay.add_theme_color_override("font_color",Color("#203039") if eco.spring_by_mode[visual_mode] else Color("#e3e8ec"))
         overlay.add_theme_color_override("font_outline_color",Color("#fff3e8") if eco.spring_by_mode[visual_mode] else Color.BLACK)
     else:
         overlay.add_theme_color_override("font_color",Color("#e3e8ec"))
         overlay.add_theme_color_override("font_outline_color",Color.BLACK)
     overlay.text += quality_note
-    if not show_overlay and (not client.fresh() or client.last_frame.get("kind") in ["synthetic","replay"]):
-        overlay.visible = true
-        overlay.text = marker + quality_note
     panel_error.visible=not panel_error.text.is_empty()
     status_field.text = "%s · %s\n%s%s" % [endpoint_url,client.status,marker,stamp]
     if soak_samples>0:
@@ -232,6 +244,9 @@ func _process(_delta:float) -> void:
 func _unhandled_key_input(event:InputEvent) -> void:
     if not event is InputEventKey or not event.pressed or event.echo:
         return
+    if focus_mode:
+        if event.keycode in [KEY_H,KEY_F]: leave_focus()
+        return
     match event.keycode:
         KEY_1:
             set_visual(1)
@@ -254,7 +269,7 @@ func _unhandled_key_input(event:InputEvent) -> void:
         KEY_P:
             if visual_mode>=3: active_art().toggle_palette()
         KEY_H:
-            show_overlay=not show_overlay
+            toggle_focus()
         KEY_F:
             toggle_fullscreen()
         KEY_ESCAPE:
@@ -270,8 +285,8 @@ func set_visual(value:int) -> void:
     visual_mode=value
     if mode_field!=null:
         mode_field.select(value-1)
-    if toolbar_mode!=null:
-        toolbar_mode.select(value-1)
+    if toolbar_menu!=null:
+        for i in range(ARTWORKS.size()): toolbar_menu.get_popup().set_item_checked(i,i==value-1)
     inverse=value==2
     canvas.reset_mode(inverse)
     canvas.visible=value<=2
@@ -506,32 +521,109 @@ func clear_source_artwork() -> void:
     stars.clear_source()
     eco_frame_accepted=-1
 
+func make_icon(name:String) -> Texture2D:
+    if not icon_cache.has(name):
+        var shape: String=""
+        match name:
+            "artwork": shape='<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8" cy="9" r="1.6"/><path d="M4 17l5-5 4 4 3-3 5 5"/>'
+            "settings": shape='<path d="M10 3h4l.5 2.4 2 .9 2.1-1.2 2 3.4-1.8 1.6v2.8l1.8 1.6-2 3.4-2.1-1.2-2 .9-.5 2.4h-4l-.5-2.4-2-.9-2.1 1.2-2-3.4 1.8-1.6v-2.8L3.4 8.5l2-3.4 2.1 1.2 2-.9z"/><circle cx="12" cy="12" r="3.1"/>'
+            "fullscreen": shape='<path d="M9 3H3v6M15 3h6v6M21 15v6h-6M9 21H3v-6"/>'
+            "restore": shape='<path d="M3 9h6V3M21 9h-6V3M15 21v-6h6M3 15h6v6"/>'
+            "focus": shape='<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="12" cy="12" r="4"/><path d="M12 1v4M12 19v4M1 12h4M19 12h4"/>'
+        var svg: String='<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24"><g fill="none" stroke="#eef3fa" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">'+shape+'</g></svg>'
+        var im:=Image.new()
+        im.load_svg_from_string(svg)
+        icon_cache[name]=ImageTexture.create_from_image(im)
+    return icon_cache[name]
+
+func style_icon(button:Button, key:String, tip:String) -> void:
+    button.icon=make_icon(key)
+    button.tooltip_text=tip
+    button.custom_minimum_size=Vector2(44,44)
+    button.icon_alignment=HORIZONTAL_ALIGNMENT_CENTER
+    button.expand_icon=false
+    for state in ["normal","hover","pressed","focus"]:
+        var style:=StyleBoxFlat.new()
+        style.bg_color=Color("#18212dd9") if state=="normal" else Color("#40536ce8")
+        style.set_corner_radius_all(10)
+        style.set_content_margin_all(6)
+        if state=="focus":
+            style.set_border_width_all(1)
+            style.border_color=Color("#c5defa")
+        button.add_theme_stylebox_override(state,style)
+
 func make_toolbar(layer:CanvasLayer) -> void:
     var bar:=HBoxContainer.new()
     toolbar=bar
     bar.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-    bar.offset_left=-558; bar.offset_right=-16
-    bar.offset_top=14; bar.offset_bottom=50
-    var art_label:=Label.new()
-    art_label.text="Artwork"
-    bar.add_child(art_label)
-    toolbar_mode=OptionButton.new()
-    toolbar_mode.custom_minimum_size=Vector2(260,0)
-    for label in ARTWORKS: toolbar_mode.add_item(label)
-    toolbar_mode.item_selected.connect(func(i:int): set_visual(i+1))
-    bar.add_child(toolbar_mode)
-    var button:=Button.new()
-    button.text="Configure"
-    button.pressed.connect(toggle_connection_panel)
-    bar.add_child(button)
-    var full:=Button.new()
-    full.text="Fullscreen"
-    full.pressed.connect(toggle_fullscreen)
-    bar.add_child(full)
+    bar.offset_left=-208; bar.offset_right=-16
+    bar.offset_top=14; bar.offset_bottom=58
+    bar.add_theme_constant_override("separation",5)
+    toolbar_menu=MenuButton.new()
+    style_icon(toolbar_menu,"artwork","Choose artwork (1–5)")
+    var popup:=toolbar_menu.get_popup()
+    for i in range(ARTWORKS.size()): popup.add_radio_check_item(ARTWORKS[i],i+1)
+    popup.id_pressed.connect(set_visual)
+    bar.add_child(toolbar_menu)
+    settings_icon_button=Button.new()
+    style_icon(settings_icon_button,"settings","Settings (C)")
+    settings_icon_button.pressed.connect(toggle_connection_panel)
+    bar.add_child(settings_icon_button)
+    full_icon_button=Button.new()
+    style_icon(full_icon_button,"fullscreen","Fullscreen (F)")
+    full_icon_button.pressed.connect(toggle_fullscreen)
+    bar.add_child(full_icon_button)
+    var focus_button:=Button.new()
+    style_icon(focus_button,"focus","Focus mode (H) · Escape or double-click/tap to exit")
+    focus_button.pressed.connect(toggle_focus)
+    bar.add_child(focus_button)
     layer.add_child(bar)
 
 func toggle_fullscreen() -> void:
+    if focus_mode:
+        leave_focus()
+        return
     get_window().mode=Window.MODE_WINDOWED if get_window().mode==Window.MODE_FULLSCREEN else Window.MODE_FULLSCREEN
+
+func set_canvas_labels(enabled:bool) -> void:
+    eco.show_labels=enabled
+    stars.show_labels=enabled
+    eco.queue_redraw()
+    stars.queue_redraw()
+
+func toggle_focus() -> void:
+    if focus_mode:
+        leave_focus()
+        return
+    focus_mode=true
+    focus_fullscreen_seen=get_window().mode==Window.MODE_FULLSCREEN
+    show_overlay=false
+    overlay.hide()
+    toolbar.hide()
+    connection_panel.hide()
+    set_canvas_labels(false)
+    if not focus_fullscreen_seen: get_window().mode=Window.MODE_FULLSCREEN
+
+func restore_focus() -> void:
+    focus_mode=false
+    focus_fullscreen_seen=false
+    show_overlay=true
+    overlay.show()
+    toolbar.show()
+    set_canvas_labels(true)
+
+func leave_focus() -> void:
+    restore_focus()
+    if get_window().mode==Window.MODE_FULLSCREEN: get_window().mode=Window.MODE_WINDOWED
+
+func _input(event:InputEvent) -> void:
+    if not focus_mode: return
+    var escape:bool=event is InputEventKey and event.pressed and event.keycode==KEY_ESCAPE
+    var double_click:bool=event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT and event.double_click
+    var double_tap:bool=event is InputEventScreenTouch and event.pressed and event.double_tap
+    if escape or double_click or double_tap:
+        leave_focus()
+        get_viewport().set_input_as_handled()
 
 func stop_connection() -> void:
     demo=null

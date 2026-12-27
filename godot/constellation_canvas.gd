@@ -8,10 +8,13 @@ const ALT := [Color("#ffcb78"),Color("#ff9e83"),Color("#f7e1b9"),Color("#ffd0a6"
 var stars: Array[Dictionary]=[]
 var positions: Dictionary={}
 var glows: Dictionary={}
+var phases: Dictionary={}
+var shimmer_w: Dictionary={}
 var selected_id := ""
 var selected_label := "All appliances"
 var unavailable_bins := 0
 var warm := false
+var show_labels:=true
 var background := PackedVector2Array()
 var background_sizes := PackedFloat32Array()
 var sky_texture: ImageTexture
@@ -19,7 +22,6 @@ var core_texture: ImageTexture
 var bloom_texture: ImageTexture
 var diffraction_texture: ImageTexture
 var current_frame: Dictionary={}
-var sky_seconds:=0.0
 
 func _ready() -> void:
     var rng:=RandomNumberGenerator.new()
@@ -61,6 +63,8 @@ static func metrics(d: Dictionary) -> Dictionary:
 func clear_source() -> void:
     positions.clear()
     glows.clear()
+    phases.clear()
+    shimmer_w.clear()
     selected_id=""
     set_frame({})
 
@@ -78,7 +82,13 @@ func set_frame(f: Dictionary) -> void:
             positions[id]=position_for(id)
         var m:=metrics(d)
         if not glows.has(id): glows[id]=m.glow
-        if m.rate==null: glows[id]=0.0
+        if not phases.has(id):
+            var phase:=float(absi(id.hash())%360)*PI/180.0
+            phases[id]=Vector2(phase,phase*1.7)
+        if not shimmer_w.has(id): shimmer_w[id]=float(m.rate) if m.rate!=null else 0.0
+        if m.rate==null:
+            glows[id]=0.0
+            shimmer_w[id]=0.0
         stars.append({"id":id,"label":d.label,"bins":d.hourly_wh,"m":m,"p":positions[id]})
     if not stars.any(func(s):return s.id==selected_id): selected_id=""
     update_selection()
@@ -153,22 +163,35 @@ func select_at(point:Vector2,size:Vector2) -> bool:
 
 func _process(delta: float) -> void:
     if not visible: return
-    sky_seconds+=delta
     for s in stars:
         glows[s.id]=lerpf(float(glows.get(s.id,0.0)),float(s.m.glow),1.0-exp(-delta*3.5))
+        var target:float=float(s.m.rate) if s.m.rate!=null else 0.0
+        var smooth_w:=lerpf(float(shimmer_w.get(s.id,0.0)),target,1.0-exp(-delta*3.5))
+        if s.m.rate==null or (target==0 and smooth_w<.01): smooth_w=0.0
+        shimmer_w[s.id]=smooth_w
+        if smooth_w>0:
+            var frequency:=twinkle_frequency(smooth_w)
+            var phase:Vector2=phases[s.id]
+            phase+=Vector2(frequency,frequency*1.43)*TAU*delta
+            phases[s.id]=Vector2(fposmod(phase.x,TAU),fposmod(phase.y,TAU))
     queue_redraw()
 
 func star_color(id: String) -> Color:
     var colors: Array=ALT if warm else COLORS
     return colors[absi(id.hash())%colors.size()]
 
-static func twinkle(rate: Variant,id: String,time: float) -> float:
-    if rate==null or float(rate)<=0.0: return 1.0
-    var phase:=float(absi(id.hash())%360)*PI/180.0
-    # Smooth, independent scintillation, without rapid flashing. The power
-    # determines how noticeable it is, but the daily core geometry never pulses.
-    var amplitude:=.22*clampf(sqrt(float(rate)/400.0),.08,1.0)
-    return 1.0+amplitude*(.65*sin(time*3.8+phase)+.35*sin(time*6.1+phase*1.7))
+static func twinkle_frequency(rate:Variant) -> float:
+    if rate==null or float(rate)<=0: return 0.0
+    # Continuous phase integration uses a gentle 0–1.8 cycles per second.
+    # A secondary component stays below 2.6 Hz; this is shimmer, not a strobe.
+    return 1.8*clampf(sqrt(float(rate)/HALO_REF_W),0.0,1.0)
+
+static func twinkle_amplitude(rate:Variant) -> float:
+    if rate==null or float(rate)<=0: return 0.0
+    return .28*clampf(sqrt(float(rate)/HALO_REF_W),0.0,1.0)
+
+static func twinkle(rate:Variant,phase:Vector2) -> float:
+    return 1.0+twinkle_amplitude(rate)*(.65*sin(phase.x)+.35*sin(phase.y))
 
 static func optical_alpha(p:Vector2,kind:int) -> float:
     var r:=p.length()
@@ -211,7 +234,7 @@ func _draw() -> void:
         var radius:=background_sizes[i]*scale_factor
         draw_circle(background[i]*size,radius,Color(.65,.78,.94,.10+radius*.20),true,-1,true)
     if stars.is_empty():
-        draw_string(font,Vector2(size.x*.5-172,size.y*.5),"Waiting for electricity device history",HORIZONTAL_ALIGNMENT_LEFT,-1,17,Color("#a8bdd1"))
+        if show_labels: draw_string(font,Vector2(size.x*.5-172,size.y*.5),"Waiting for electricity device history",HORIZONTAL_ALIGNMENT_LEFT,-1,17,Color("#a8bdd1"))
         return
     for s in stars:
         var p: Vector2=s.p*size
@@ -219,8 +242,8 @@ func _draw() -> void:
         var c:=star_color(s.id)
         var r:=minf(float(m.radius),34.0)*scale_factor
         var strength: float=glows.get(s.id,0.0)
-        var scintillation:=twinkle(m.rate,s.id,sky_seconds)
-        var luminance:=clampf(strength*scintillation,0.0,1.22)
+        var scintillation:=twinkle(shimmer_w.get(s.id,0.0),phases.get(s.id,Vector2.ZERO))
+        var luminance:=clampf(strength*scintillation,0.0,1.28)
         # Current power animates only the diffuse bloom and fine rays.
         # Energy uses the same square-root scale for the luminous core footprint.
         optical_sprite(bloom_texture,p,(8.0+float(r)+luminance*54.0)*scale_factor,c,.48*luminance)
@@ -237,7 +260,7 @@ func _draw() -> void:
         # positive observed power: the optical halo above is independent.
         if luminance>.005 and (m.missing>0 or r<=.05):
             optical_sprite(diffraction_texture,p,(12.0+luminance*42.0)*scale_factor,c,.7*luminance)
-        if stars.size()<=8 and s.id!=selected_id:
+        if show_labels and stars.size()<=8 and s.id!=selected_id:
             var label: String=s.label
             var font_size:=roundi(14*scale_factor)
             var width:=font.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,font_size).x
