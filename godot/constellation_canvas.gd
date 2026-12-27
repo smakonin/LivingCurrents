@@ -133,19 +133,23 @@ func update_selection() -> void:
 func _unhandled_input(event: InputEvent) -> void:
     if not visible or not event is InputEventMouseButton or not event.pressed or event.button_index!=MOUSE_BUTTON_LEFT:
         return
+    if select_at(event.position,get_viewport_rect().size):
+        get_viewport().set_input_as_handled()
+
+func select_at(point:Vector2,size:Vector2) -> bool:
     var hit := ""
     var best:=42.0
-    var size:=get_viewport_rect().size
     for s in stars:
         var p: Vector2=s.p*size
-        var d:=p.distance_to(event.position)
+        var d:=p.distance_to(point)
         if d<best:
             best=d
             hit=s.id
-    if hit!="":
-        selected_id="" if selected_id==hit else hit
-        update_selection()
-        get_viewport().set_input_as_handled()
+    if hit=="" and selected_id=="": return false
+    # Select another star, toggle the same one, or dismiss on empty sky.
+    selected_id="" if hit==selected_id else hit
+    update_selection()
+    return true
 
 func _process(delta: float) -> void:
     if not visible: return

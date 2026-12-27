@@ -35,6 +35,12 @@ func _initialize() -> void:
         var ray:=Vector2.from_angle(axis*PI/3.0)*.5
         var gap:=Vector2.from_angle((axis+.5)*PI/3.0)*.5
         check(S.optical_alpha(ray,2)>S.optical_alpha(gap,2)*5.0,"six narrow tapered diffraction rays")
+    var size:=Vector2(1280,720)
+    var star_point:Vector2=view.stars[0].p*size
+    check(view.select_at(star_point,size) and view.selected_id==view.stars[0].id,"click star selects")
+    check(view.select_at(Vector2(10,700),size) and view.selected_id=="","click empty sky dismisses ring")
+    check(not view.select_at(Vector2(10,700),size),"empty sky with no selection is no-op")
+    check(view.select_at(star_point,size) and view.select_at(star_point,size) and view.selected_id=="","same star toggles ring")
     view.clear_source()
     check(view.positions.is_empty() and view.stars.is_empty(),"source clear")
     view.free()
