@@ -2,6 +2,8 @@
 
 A display is a TCP client; a producer accepts persistent clients and sends UTF-8 JSON Lines (one JSON object followed by LF; CRLF accepted). TCP is a byte stream, so a client must buffer split frames and handle multiple frames in one read. Default demo port 8769, bound to localhost. No credentials or actual meter data are included. Cleartext TCP is for trusted local networks; for remote access use an authenticated encrypted tunnel or future TLS transport. Do not expose household telemetry or the demo server to the public Internet.
 
+For a step-by-step integration guide and working producer, see [Connecting your own data](CUSTOM_STREAMS.md).
+
 ## Sample record
 
 ```json

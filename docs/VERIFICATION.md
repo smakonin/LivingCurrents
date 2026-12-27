@@ -48,3 +48,7 @@ The final shimmer scale approaches zero continuously with power; all whole-watt 
 ## Initial public release (2026-12-26)
 
 Rebuilt Web release using Godot 4.8 (single-threaded WebAssembly/Compatibility). Published files are limited to generated Web export assets and project documentation, including runtime license notices. The actual R1Hz screenshot was captured at 1280×720 on Godot native at sequence 32, 2017-09-20T07:00:32Z, with 18 reported circuit stars (whole-house aggregate excluded). All five canvases and three selected-appliance views rendered successfully; the screenshot is unmodified. The public viewer runs the built-in fictional stream and has no raw dataset or TCP proxy.
+
+## Custom-stream developer example (2026-12-26)
+
+The standalone Python example is a loopback-only, three-utility fictional producer with three independent electrical loads and an explicit aggregate. Unit tests verify 4,655 Wh/day, 210 L/day, 4.8 m³/day, matching sum of load bins and simultaneous TCP clients with increasing sequence and newline framing. All five native Godot canvases and three selected-load views rendered from the external producer; the browser test used the documented local bridge, entered tcp://127.0.0.1:8768, showed the actual custom-stream-example source and 3 stars, and selected Cooking (975 Wh/24h, 900 W). The example uses source minutes at a one-second wall-clock cadence. The public browser build and original repositories were not changed.

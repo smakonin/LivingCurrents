@@ -1,6 +1,6 @@
 # Living Currents — real-time data as living art
 
-**[Launch the browser artwork](https://makonin.com/LivingCurrents/?artwork=5)** · [Stream protocol](docs/STREAM.md) · [Original projects and citations](docs/ORIGINAL.md)
+**[Launch the browser artwork](https://makonin.com/LivingCurrents/?artwork=5)** · [Connect your own data](docs/CUSTOM_STREAMS.md) · [Stream protocol](docs/STREAM.md) · [Original projects and citations](docs/ORIGINAL.md)
 
 ![Constellations of Consumption rendered in Godot with R1Hz replay](docs/media/constellations-r1hz.png)
 
@@ -19,7 +19,7 @@ To run a real historical data replay, run `./start-ampds.command --speed 60` (de
 
 Keys: **1** Normal (last 24 h relative to historical daily mean), **2** Inverse (instantaneous demand against historical rate statistics); **3** Leaves, **4** Spiral (first experimental reimplementations of the original eco-vis artworks, with optional electricity device history); **[ / ]** previous/next appliance, **0** all appliances, **P** switch Autumn/Spring palette; **5** Constellations of Consumption (new for Living Currents); **C** open native connection panel (hostname, port, reconnect/disconnect, artwork); **H** enter/leave clean fullscreen focus mode, **F** toggle regular fullscreen, **Esc** exit focus/fullscreen or close. Double-click or double-tap in focus mode to restore normal view.
 
-See [Living Currents Stream v0.1](docs/STREAM.md) for the proposed wire protocol and units. The R1Hz adapter runs with `./start-r1hz.command` (default `~/ai/datasets/R1Hz`, speed 1×), with original one-second timestamps and all 18 explicit electricity circuit histories.
+See [Connect your own data](docs/CUSTOM_STREAMS.md) for a complete tutorial and runnable Python producer, and [Living Currents Stream v0.1](docs/STREAM.md) for the proposed wire protocol and units. The R1Hz adapter runs with `./start-r1hz.command` (default `~/ai/datasets/R1Hz`, speed 1×), with original one-second timestamps and all 18 explicit electricity circuit histories.
 
 A producer must supply the historical statistics for the selected mode; the display does not invent a baseline. The demo computes *fixture* values, not real meter history. Live data is never sent to a public service. Native TCP works directly; the local browser version uses the WebSocket gateway below.
 
